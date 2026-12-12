@@ -11,6 +11,7 @@ const links = [
   { name: "Advisor", path: "/advisor" },
   { name: "Crop Data", path: "/data" },
   { name: "Crop Transport", path: "/redistribution" },
+  { name: "Truck Pool", path: "/truck-pool" },
   { name: "Prediction Accuracy", path: "/performance" },
 ];
 

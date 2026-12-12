@@ -4,6 +4,7 @@ import Forecast from "./pages/Forecast";
 import DigitalTwin from "./pages/DigitalTwin";
 import CropTransport from "./pages/CropTransport";
 import FarmerAdvisor from "./pages/FarmerAdvisor";
+import TruckPool from "./pages/TruckPool";
 import {
   BrowserRouter,
   Routes,
@@ -63,6 +64,11 @@ export default function App() {
           <Route
             path="/redistribution"
             element={<CropTransport />}
+          />
+
+          <Route
+            path="/truck-pool"
+            element={<TruckPool />}
           />
 
           <Route
