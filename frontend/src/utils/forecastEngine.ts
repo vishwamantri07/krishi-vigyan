@@ -1,7 +1,8 @@
 
-import type {
-  HistoricalPrice,
-} from "../mocks/forecastData";
+export interface HistoricalPrice {
+  date: string;
+  price: number;
+}
 
 export interface ForecastPoint {
   date: string;

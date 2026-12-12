@@ -1,6 +1,9 @@
 import MarketIntelligence from "./pages/MarketIntelligence";
 import DataHub from "./pages/DataHub";
 import Forecast from "./pages/Forecast";
+import DigitalTwin from "./pages/DigitalTwin";
+import CropTransport from "./pages/CropTransport";
+import FarmerAdvisor from "./pages/FarmerAdvisor";
 import {
   BrowserRouter,
   Routes,
@@ -44,12 +47,12 @@ export default function App() {
 
           <Route
             path="/simulation"
-            element={<ComingSoon title="Mandi Digital Twin" />}
+            element={<DigitalTwin />}
           />
 
           <Route
             path="/advisor"
-            element={<ComingSoon title="Farmer Decision Assistant" />}
+            element={<FarmerAdvisor />}
           />
 
           <Route
@@ -59,12 +62,12 @@ export default function App() {
 
           <Route
             path="/redistribution"
-            element={<ComingSoon title="Redistribution Planner" />}
+            element={<CropTransport />}
           />
 
           <Route
             path="/performance"
-            element={<ComingSoon title="AI Model Performance" />}
+            element={<ComingSoon title="Prediction Accuracy" />}
           />
 
           <Route

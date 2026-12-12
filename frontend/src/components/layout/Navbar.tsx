@@ -4,14 +4,14 @@ import { NavLink } from "react-router-dom";
 import { Sprout, Menu, X } from "lucide-react";
 
 const links = [
-  { name: "Overview", path: "/" },
-  { name: "Forecast", path: "/forecast" },
-  { name: "Markets", path: "/markets" },
-  { name: "Digital Twin", path: "/simulation" },
+  { name: "Home", path: "/" },
+  { name: "Future Prices", path: "/forecast" },
+  { name: "Market Prices", path: "/markets" },
+  { name: "Market Simulator", path: "/simulation" },
   { name: "Advisor", path: "/advisor" },
-  { name: "Data Hub", path: "/data" },
-  { name: "Redistribution", path: "/redistribution" },
-  { name: "AI Performance", path: "/performance" },
+  { name: "Crop Data", path: "/data" },
+  { name: "Crop Transport", path: "/redistribution" },
+  { name: "Prediction Accuracy", path: "/performance" },
 ];
 
 export default function Navbar() {
@@ -25,8 +25,8 @@ export default function Navbar() {
           <Sprout color="#A3E635" size={30} />
 
           <h1 className="text-xl font-bold">
-            KrishiNexus
-            <span className="text-[#A3E635]"> AI</span>
+           Krishi Vigyan<span className="text-[#A3E635]"> </span>
+            <span className="text-[#A3E635]"> </span>
           </h1>
         </NavLink>
 

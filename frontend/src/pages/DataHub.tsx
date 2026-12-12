@@ -237,7 +237,7 @@ export default function DataHub() {
           <Database size={32} color="#A3E635" />
 
           <h1 className="text-3xl font-bold">
-            Data Hub
+            Crop Data
           </h1>
         </div>
 

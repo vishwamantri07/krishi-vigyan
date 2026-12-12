@@ -125,7 +125,7 @@ export default function MarketIntelligence() {
             <Sprout size={32} color="#A3E635" />
 
             <h1 className="text-3xl font-bold">
-              Market Intelligence
+              Market Prices
             </h1>
           </div>
 
