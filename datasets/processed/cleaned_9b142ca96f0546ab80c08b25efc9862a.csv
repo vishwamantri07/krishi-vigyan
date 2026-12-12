@@ -1,0 +1,10 @@
+commodity,market,date,modal_price,arrival_quantity
+Tomato,Hubballi,2026-12-01,2500,120
+Tomato,Bengaluru,2026-12-01,2800,150
+Tomato,Belagavi,2026-12-01,2400,100
+Tomato,Hubballi,2026-12-02,2600,130
+Tomato,Bengaluru,2026-12-02,2900,160
+Tomato,Belagavi,2026-12-02,2450,110
+Tomato,Hubballi,2026-12-03,2550,125
+Tomato,Bengaluru,2026-12-03,2850,155
+Tomato,Belagavi,2026-12-03,2500,115
