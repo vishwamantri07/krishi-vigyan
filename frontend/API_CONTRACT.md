@@ -2,8 +2,25 @@
 
 ## Backend Base URL
 
-`http://127.0.0.1:5000` by default. The frontend can override this with
-`VITE_API_BASE_URL`.
+The frontend uses same-origin `/api` requests by default. In development, the
+Vite proxy forwards these requests to `http://127.0.0.1:5000`. In production,
+the deployment rewrite should route `/api/*` to Flask. Set `VITE_API_BASE_URL`
+only when intentionally using a separate backend origin.
+
+## Render Backend
+
+Set the Render service root directory to `backend`. Use
+`pip install -r requirements.txt && pip install gunicorn` as the build command
+and `gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120`
+as the start command. The production frontend defaults to
+`https://krishi-vigyan.onrender.com`; set `VITE_API_BASE_URL` in Vercel to
+override it if the Render service URL changes. Flask allows the current Vercel
+origin, `https://krishi-vigyan-3thx.vercel.app`, by default. Add any additional
+frontend origins to Render's `CORS_ALLOWED_ORIGINS` setting.
+
+The daily APScheduler job currently starts only when `app.py` runs directly;
+Gunicorn does not start it. Use a Render Cron Job or a dedicated scheduler
+process if daily refreshes are required.
 
 ## Government Market Prices
 

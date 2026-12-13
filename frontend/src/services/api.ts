@@ -1,7 +1,13 @@
 import axios from "axios";
 
+const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+const apiBaseUrl = (
+  configuredApiBaseUrl ||
+  (import.meta.env.PROD ? "https://krishi-vigyan.onrender.com" : "")
+).replace(/\/+$/, "");
+
 const api = axios.create({
- baseURL: "",
+  baseURL: apiBaseUrl,
   timeout: 30000,
   withCredentials: true,
   headers: {
@@ -108,6 +114,17 @@ export interface MLForecastResponse {
   training_observations: number;
   test_observations: number;
   predictions: ForecastPoint[];
+}
+
+export interface ForecastHistoryResponse {
+  success: boolean;
+  crop: string;
+  market: string;
+  observations: number;
+  source: string;
+  aggregation?: string;
+  history: Array<{ date: string; price: number }>;
+  error?: string;
 }
 
 // Live mandi interfaces
@@ -219,6 +236,26 @@ export async function getMLForecast(
     data
   );
 
+  return response.data;
+}
+
+export async function getForecastHistory(
+  crop: string,
+  market: string
+): Promise<ForecastHistoryResponse> {
+  const response = await api.get<ForecastHistoryResponse>(
+    "/api/forecast/history",
+    {
+      params: { crop, market },
+      validateStatus: () => true,
+    }
+  );
+  if (!response.data.success) {
+    throw new Error(
+      response.data.error ||
+        `Forecast history request failed (${response.status}).`
+    );
+  }
   return response.data;
 }
 

@@ -35,7 +35,6 @@ import {
 } from "../utils/forecastEngine";
 
 import type {
-  HistoricalPrice,
   ForecastResult,
 } from "../utils/forecastEngine";
 
@@ -44,16 +43,13 @@ import {
 } from "../utils/dataCleaning";
 
 import {
+  getForecastHistory,
   getMLForecast,
 } from "../services/api";
 
 import type {
   MLForecastResponse,
 } from "../services/api";
-
-const API_BASE =
-  import.meta.env.VITE_API_BASE_URL ||
-  "http://127.0.0.1:5000";
 
 const commodities = [
   "Tomato",
@@ -71,16 +67,6 @@ const markets = [
 
 type Commodity = (typeof commodities)[number];
 type Market = (typeof markets)[number];
-
-interface HistoryResponse {
-  success: boolean;
-  crop: string;
-  market: string;
-  observations: number;
-  source: string;
-  history: HistoricalPrice[];
-  error?: string;
-}
 
 // Map frontend market names to exact database market names.
 const marketApiMapping: Record<Market, string> = {
@@ -196,17 +182,10 @@ export default function Forecast() {
           );
         }
 
-        const params = new URLSearchParams({
-          crop: selectedCommodity,
-          market: databaseMarket,
-        });
-
-        const response = await fetch(
-          `${API_BASE}/api/forecast/history?${params.toString()}`
+        const data = await getForecastHistory(
+          selectedCommodity,
+          databaseMarket
         );
-
-        const data: HistoryResponse =
-          await response.json();
 
         if (
           Array.isArray(data.history) &&
@@ -217,7 +196,7 @@ export default function Forecast() {
           );
         }
 
-        if (!response.ok || !data.success) {
+        if (!data.success) {
           throw new Error(
             data.error ||
               "Unable to retrieve historical mandi data."

@@ -41,14 +41,17 @@ from services.farmer_auth import (
 
 
 app = Flask(__name__)
-allowed_origins = [
-    origin.strip()
-    for origin in os.getenv(
-        "CORS_ALLOWED_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173",
-    ).split(",")
-    if origin.strip()
+configured_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "https://krishi-vigyan-3thx.vercel.app",
+    *os.getenv("CORS_ALLOWED_ORIGINS", "").split(","),
 ]
+allowed_origins = list(dict.fromkeys(
+    origin.strip().rstrip("/")
+    for origin in configured_origins
+    if origin.strip()
+))
 CORS(
     app,
     resources={r"/api/.*": {"origins": allowed_origins}},
@@ -370,7 +373,7 @@ def historical_data():
             if conditions else ""
         )
 
-        with get_connection() as connection:
+        with closing(get_connection()) as connection:
             total = connection.execute(
                 f"SELECT COUNT(*) FROM mandi_prices {where_clause}",
                 values
@@ -655,7 +658,7 @@ def forecast_history():
                 "error": "Both crop and market are required."
             }), 400
 
-        with get_connection() as connection:
+        with closing(get_connection()) as connection:
             rows = connection.execute(
                 """
                 SELECT report_date, min_price, max_price, modal_price

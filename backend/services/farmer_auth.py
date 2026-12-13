@@ -328,24 +328,26 @@ def consume_verification_attempt(mobile_hash, now=None):
             """,
             (mobile_hash,),
         ).fetchone()
-        if challenge is None or not challenge["active"]:
+        if challenge is None:
             connection.rollback()
-            return "otp_expired", None, None
-        if challenge["expires_at"] <= timestamp:
-            connection.execute(
-                "UPDATE farmer_otp_challenges SET active = 0 WHERE mobile_hash = ?",
-                (mobile_hash,),
-            )
-            connection.commit()
-            return "otp_expired", None, None
+            return "otp_expired", None
         if challenge["attempts"] >= MAX_VERIFY_ATTEMPTS:
             connection.execute(
                 "UPDATE farmer_otp_challenges SET active = 0 WHERE mobile_hash = ?",
                 (mobile_hash,),
             )
             connection.commit()
-            return "otp_attempts_exceeded", None, None
-
+            return "otp_attempts_exceeded", None
+        if not challenge["active"]:
+            connection.rollback()
+            return "otp_expired", None
+        if challenge["expires_at"] <= timestamp:
+            connection.execute(
+                "UPDATE farmer_otp_challenges SET active = 0 WHERE mobile_hash = ?",
+                (mobile_hash,),
+            )
+            connection.commit()
+            return "otp_expired", None
         attempts = challenge["attempts"] + 1
         connection.execute(
             """
@@ -365,7 +367,7 @@ def consume_verification_attempt(mobile_hash, now=None):
 
 
 def invalidate_challenge(mobile_hash):
-    with _connect() as connection:
+    with _database_connection() as connection:
         connection.execute(
             """
             UPDATE farmer_otp_challenges

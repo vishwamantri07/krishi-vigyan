@@ -82,10 +82,11 @@ class FarmerAuthTests(unittest.TestCase):
             with patch("app.send_msg91_otp"):
                 self.assertEqual(self.request_otp().status_code, 200)
 
-        response = self.client.post(
-            "/api/auth/otp/resend",
-            json={"mobile": "9876543210"},
-        )
+        with patch("services.farmer_auth.current_epoch", return_value=1001):
+            response = self.client.post(
+                "/api/auth/otp/resend",
+                json={"mobile": "9876543210"},
+            )
         self.assertEqual(response.status_code, 429)
         self.assertEqual(response.json["error"], "resend_wait")
         self.assertGreater(response.json["retry_after_seconds"], 0)
