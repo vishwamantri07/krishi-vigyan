@@ -5,6 +5,28 @@
 `http://127.0.0.1:5000` by default. The frontend can override this with
 `VITE_API_BASE_URL`.
 
+## Government Market Prices
+
+`GET /api/market-prices?market=<market>&crop=<crop>` reads official observations
+from the SQLite `mandi_prices` table and asks the existing government-data
+integration for its cached refresh status. `market` must be `Hubballi`,
+`Bengaluru`, or `Belagavi`; the database market records are respectively
+`APMC Hubballi`, `Bengaluru APMC` plus `Binny Mill (FF&V) Bengaluru APMC`, and
+`Belgaum APMC`. The crop parameter is optional; when omitted, the endpoint
+selects the first crop available for that market. `available_crops` always
+reflects records actually present in the selected database market(s).
+
+The response includes the latest normalized reporting date, its valid modal,
+minimum, and maximum prices, up to 12 dated modal-price averages, and any
+unambiguous reported arrival quantities. Price averages are calculated across
+variety/grade records on each reporting date. Arrival records are not treated
+as demand. `data_status` is `current` only when the latest report is no more
+than two days old; otherwise the endpoint marks the record historical or
+unavailable and returns `No recent market data available.` in `message`.
+`last_updated_at` is the backend's successful integration refresh timestamp,
+not the market reporting date. A failed refresh is identified by
+`refresh_available: false`; stored observations remain available when present.
+
 ## Historical Forecast Data
 
 `GET /api/forecast/history?crop=<crop>&market=<market>` returns daily averages

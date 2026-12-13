@@ -1,7 +1,13 @@
-from flask import Flask, jsonify, request
-from flask_cors import CORS
+import math
+import os
+import uuid
+from contextlib import closing
+from datetime import date, datetime, timedelta
 from pathlib import Path
-from datetime import datetime
+
+from flask import Flask, jsonify, request, session
+from flask_cors import CORS
+
 from services.data_loader import load_and_validate_csv
 from services.mandi_scheduler import start_scheduler, get_cached_mandi_data
 from services.price_history import get_connection
@@ -10,12 +16,52 @@ from services.price_forecasting import (
     ModelUnavailableError,
     predict_prices,
 )
-import uuid
-import pandas as pd
+from services.farmer_auth import (
+    FarmerAuthError,
+    MSG91Error,
+    client_digest,
+    complete_farmer_login,
+    consume_verification_attempt,
+    get_farmer_profile,
+    has_msg91_configuration,
+    has_session_secret,
+    initialize_auth_schema,
+    invalidate_challenge,
+    mark_otp_delivery,
+    mobile_digest,
+    normalize_mobile,
+    reserve_otp_request,
+    reserve_otp_resend,
+    resend_msg91_otp,
+    send_msg91_otp,
+    validate_farmer_name,
+    validate_otp,
+    verify_msg91_otp,
+)
 
 
 app = Flask(__name__)
-CORS(app)
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
+]
+CORS(
+    app,
+    resources={r"/api/.*": {"origins": allowed_origins}},
+    supports_credentials=True
+)
+app.config.update(
+    SECRET_KEY=os.getenv("FLASK_SECRET_KEY"),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.getenv("SESSION_COOKIE_SECURE", "false").lower()
+    in ("1", "true", "yes"),
+    PERMANENT_SESSION_LIFETIME=timedelta(days=7),
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_FOLDER = BASE_DIR.parent / "datasets" / "raw"
@@ -25,6 +71,16 @@ UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
 PROCESSED_FOLDER.mkdir(parents=True, exist_ok=True)
 
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+
+MARKET_RECORD_NAMES = {
+    "Hubballi": ("APMC Hubballi",),
+    "Bengaluru": (
+        "Bengaluru APMC",
+        "Binny Mill (FF&V) Bengaluru APMC",
+    ),
+    "Belagavi": ("Belgaum APMC",),
+}
+MARKET_DATA_FRESHNESS_DAYS = 2
 
 
 def parse_report_date(value):
@@ -50,6 +106,30 @@ def parse_report_date(value):
     return None
 
 
+def positive_number(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+
+    if not math.isfinite(number) or number <= 0:
+        return None
+
+    return number
+
+
+def nonnegative_number(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+
+    if not math.isfinite(number) or number < 0:
+        return None
+
+    return number
+
+
 @app.route("/")
 def home():
     return jsonify({
@@ -66,6 +146,194 @@ def health():
         "backend": "Flask",
         "project": "Krishi Vigyan"
     })
+
+
+def auth_error_response(error):
+    payload = {
+        "success": False,
+        "error": error.code,
+    }
+    if error.retry_after is not None:
+        payload["retry_after_seconds"] = error.retry_after
+    return jsonify(payload), error.status_code
+
+
+def auth_service_unavailable():
+    if not has_session_secret():
+        return FarmerAuthError("auth_not_configured", 503)
+    if not has_msg91_configuration():
+        return FarmerAuthError("sms_not_configured", 503)
+    return None
+
+
+@app.route("/api/auth/otp/request", methods=["POST"])
+def request_farmer_otp():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
+
+    try:
+        farmer_name = validate_farmer_name(data.get("name"))
+        mobile = normalize_mobile(data.get("mobile"))
+        configuration_error = auth_service_unavailable()
+        if configuration_error:
+            raise configuration_error
+
+        mobile_hash = mobile_digest(mobile)
+        client_hash = client_digest(request.remote_addr or "unknown")
+        status, retry_after = reserve_otp_request(
+            mobile_hash,
+            client_hash,
+        )
+        if status != "ok":
+            raise FarmerAuthError(
+                status,
+                429 if status in ("resend_wait", "rate_limited") else 410,
+                retry_after=retry_after,
+            )
+
+        try:
+            send_msg91_otp(mobile)
+        except MSG91Error as error:
+            mark_otp_delivery(mobile_hash, False)
+            app.logger.error(
+                "MSG91 OTP delivery failed (%s).",
+                type(error).__name__,
+            )
+            raise FarmerAuthError("sms_delivery_failed", 502) from error
+
+        mark_otp_delivery(mobile_hash, True)
+        initialize_auth_schema()
+        return jsonify({
+            "success": True,
+            "resend_after_seconds": 60,
+            "expires_in_seconds": 300,
+        }), 200
+    except FarmerAuthError as error:
+        return auth_error_response(error)
+
+
+@app.route("/api/auth/otp/resend", methods=["POST"])
+def resend_farmer_otp():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
+
+    try:
+        mobile = normalize_mobile(data.get("mobile"))
+        configuration_error = auth_service_unavailable()
+        if configuration_error:
+            raise configuration_error
+
+        mobile_hash = mobile_digest(mobile)
+        client_hash = client_digest(request.remote_addr or "unknown")
+        status, retry_after = reserve_otp_resend(mobile_hash, client_hash)
+        if status != "ok":
+            raise FarmerAuthError(
+                status,
+                429 if status in ("resend_wait", "rate_limited") else 410,
+                retry_after=retry_after,
+            )
+
+        try:
+            resend_msg91_otp(mobile)
+        except MSG91Error as error:
+            mark_otp_delivery(mobile_hash, False)
+            app.logger.error(
+                "MSG91 OTP resend failed (%s).",
+                type(error).__name__,
+            )
+            raise FarmerAuthError("sms_delivery_failed", 502) from error
+
+        mark_otp_delivery(mobile_hash, True)
+        return jsonify({
+            "success": True,
+            "resend_after_seconds": 60,
+            "expires_in_seconds": 300,
+        }), 200
+    except FarmerAuthError as error:
+        return auth_error_response(error)
+
+
+@app.route("/api/auth/otp/verify", methods=["POST"])
+def verify_farmer_otp():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
+
+    try:
+        mobile = normalize_mobile(data.get("mobile"))
+        farmer_name = validate_farmer_name(data.get("name"))
+        otp = validate_otp(data.get("otp"))
+        configuration_error = auth_service_unavailable()
+        if configuration_error:
+            raise configuration_error
+
+        mobile_hash = mobile_digest(mobile)
+        status, attempts = consume_verification_attempt(mobile_hash)
+        if status != "ok":
+            raise FarmerAuthError(
+                status,
+                429 if status == "otp_attempts_exceeded" else 410,
+            )
+
+        try:
+            verified = verify_msg91_otp(mobile, otp)
+        except MSG91Error as error:
+            app.logger.error(
+                "MSG91 OTP verification failed (%s).",
+                type(error).__name__,
+            )
+            raise FarmerAuthError("otp_verification_unavailable", 503) from error
+
+        if not verified:
+            if attempts >= 5:
+                invalidate_challenge(mobile_hash)
+                raise FarmerAuthError("otp_attempts_exceeded", 429)
+            raise FarmerAuthError("otp_invalid", 400)
+
+        complete_farmer_login(mobile_hash)
+        session.clear()
+        session.permanent = True
+        session["farmer"] = {
+            "mobile_hash": mobile_hash,
+            "name": farmer_name,
+        }
+        return jsonify({
+            "success": True,
+            "farmer": {"name": farmer_name},
+        }), 200
+    except FarmerAuthError as error:
+        return auth_error_response(error)
+
+
+@app.route("/api/auth/session", methods=["GET"])
+def farmer_session():
+    farmer = session.get("farmer")
+    if not isinstance(farmer, dict):
+        return jsonify({"authenticated": False}), 200
+
+    mobile_hash = farmer.get("mobile_hash")
+    if not isinstance(mobile_hash, str):
+        session.clear()
+        return jsonify({"authenticated": False}), 200
+
+    profile = get_farmer_profile(mobile_hash)
+    farmer_name = farmer.get("name")
+    if profile is None or not isinstance(farmer_name, str):
+        session.clear()
+        return jsonify({"authenticated": False}), 200
+
+    return jsonify({
+        "authenticated": True,
+        "farmer": {"name": farmer_name},
+    }), 200
+
+
+@app.route("/api/auth/logout", methods=["POST"])
+def logout_farmer():
+    session.clear()
+    return jsonify({"success": True}), 200
 
 
 @app.route("/api/live-mandi", methods=["GET"])
@@ -132,6 +400,246 @@ def historical_data():
         return jsonify({
             "success": False,
             "error": str(error)
+        }), 500
+
+
+@app.route("/api/market-prices", methods=["GET"])
+def market_prices():
+    market = request.args.get("market")
+    crop = request.args.get("crop")
+
+    if market not in MARKET_RECORD_NAMES:
+        return jsonify({
+            "success": False,
+            "error": "Select a supported market.",
+            "markets": list(MARKET_RECORD_NAMES),
+        }), 400
+
+    if crop == "":
+        return jsonify({
+            "success": False,
+            "error": "Crop cannot be empty.",
+        }), 400
+
+    database_markets = MARKET_RECORD_NAMES[market]
+    market_placeholders = ", ".join("?" for _ in database_markets)
+
+    try:
+        try:
+            refresh_result = get_cached_mandi_data()
+        except Exception as error:
+            app.logger.exception("Government mandi refresh failed")
+            refresh_result = {
+                "success": False,
+                "error": str(error),
+            }
+
+        with closing(get_connection()) as connection:
+            available_crops = [
+                row["crop"]
+                for row in connection.execute(
+                    f"""
+                    SELECT DISTINCT crop
+                    FROM mandi_prices
+                    WHERE market IN ({market_placeholders})
+                    ORDER BY crop
+                    """,
+                    database_markets,
+                ).fetchall()
+            ]
+
+            known_crops = {
+                row["crop"]
+                for row in connection.execute(
+                    "SELECT DISTINCT crop FROM mandi_prices"
+                ).fetchall()
+            }
+
+            if crop and crop not in known_crops:
+                return jsonify({
+                    "success": False,
+                    "error": "Select a crop present in the mandi database.",
+                    "available_crops": available_crops,
+                }), 400
+
+            selected_crop = crop or (
+                available_crops[0] if available_crops else None
+            )
+            rows = []
+
+            if selected_crop:
+                rows = connection.execute(
+                    f"""
+                    SELECT market, crop, report_date, min_price, max_price,
+                           modal_price, arrival_quantity, source
+                    FROM mandi_prices
+                    WHERE market IN ({market_placeholders})
+                    AND crop = ?
+                    """,
+                    (*database_markets, selected_crop),
+                ).fetchall()
+
+        dated_rows = []
+        for row in rows:
+            normalized_date = parse_report_date(row["report_date"])
+            if normalized_date:
+                dated_rows.append((normalized_date, row))
+
+        latest_date = max(
+            (normalized_date for normalized_date, _ in dated_rows),
+            default=None,
+        )
+
+        prices_by_date = {}
+        arrivals_by_date = {}
+        latest_minimums = []
+        latest_maximums = []
+
+        for normalized_date, row in dated_rows:
+            modal_price = positive_number(row["modal_price"])
+            minimum = positive_number(row["min_price"])
+            maximum = positive_number(row["max_price"])
+
+            if modal_price is not None:
+                if (
+                    (minimum is not None and modal_price < minimum)
+                    or (maximum is not None and modal_price > maximum)
+                ):
+                    modal_price = None
+
+            if modal_price is not None:
+                prices_by_date.setdefault(normalized_date, []).append(
+                    modal_price
+                )
+
+                if normalized_date == latest_date:
+                    if minimum is not None:
+                        latest_minimums.append(minimum)
+                    if maximum is not None:
+                        latest_maximums.append(maximum)
+
+            arrival_quantity = nonnegative_number(
+                row["arrival_quantity"]
+            )
+            if arrival_quantity is not None:
+                arrivals_by_date.setdefault(
+                    normalized_date, {}
+                ).setdefault(row["market"], set()).add(arrival_quantity)
+
+        price_trend = [
+            {
+                "date": report_date,
+                "modal_price": round(sum(values) / len(values), 2),
+            }
+            for report_date, values in sorted(prices_by_date.items())[-12:]
+        ]
+
+        latest_records = [
+            row for normalized_date, row in dated_rows
+            if normalized_date == latest_date
+        ]
+        latest_arrivals_by_market = (
+            arrivals_by_date.get(latest_date, {})
+            if latest_date
+            else {}
+        )
+        arrival_quantity = (
+            next(iter(next(iter(latest_arrivals_by_market.values()))))
+            if (
+                len(latest_arrivals_by_market) == 1
+                and len(next(iter(latest_arrivals_by_market.values()))) == 1
+            )
+            else None
+        )
+
+        latest_prices = prices_by_date.get(latest_date, [])
+        latest = None
+        data_status = "unavailable"
+
+        if latest_date:
+            report_age = (date.today() - datetime.strptime(
+                latest_date, "%Y-%m-%d"
+            ).date()).days
+            data_status = (
+                "current"
+                if 0 <= report_age <= MARKET_DATA_FRESHNESS_DAYS
+                else "historical"
+            )
+            latest = {
+                "report_date": latest_date,
+                "modal_price": (
+                    round(sum(latest_prices) / len(latest_prices), 2)
+                    if latest_prices
+                    else None
+                ),
+                "min_price": min(latest_minimums)
+                if latest_minimums else None,
+                "max_price": max(latest_maximums)
+                if latest_maximums else None,
+                "arrival_quantity": arrival_quantity,
+                "arrival_status": (
+                    "available"
+                    if arrival_quantity is not None
+                    else "multiple_values"
+                    if latest_arrivals_by_market
+                    else "not_reported"
+                ),
+                "record_count": len(latest_records),
+                "markets": sorted({
+                    row["market"] for row in latest_records
+                }),
+            }
+
+        arrival_history = []
+        for report_date, market_values in sorted(arrivals_by_date.items()):
+            for record_market, values in sorted(market_values.items()):
+                if len(values) == 1:
+                    arrival_history.append({
+                        "date": report_date,
+                        "market": record_market,
+                        "arrival_quantity": next(iter(values)),
+                    })
+        arrival_history = arrival_history[-12:]
+
+        sources = sorted({
+            row["source"]
+            for row in latest_records
+            if row["source"]
+        })
+        refresh_available = bool(
+            isinstance(refresh_result, dict)
+            and refresh_result.get("success")
+        )
+        last_updated_at = (
+            refresh_result.get("last_refresh_time")
+            if refresh_available
+            else None
+        )
+
+        return jsonify({
+            "success": True,
+            "market": market,
+            "database_markets": list(database_markets),
+            "crop": selected_crop,
+            "available_crops": available_crops,
+            "source": sources,
+            "last_updated_at": last_updated_at,
+            "refresh_available": refresh_available,
+            "data_status": data_status,
+            "message": (
+                None
+                if data_status == "current"
+                else "No recent market data available."
+            ),
+            "latest": latest,
+            "price_trend": price_trend,
+            "arrival_history": arrival_history,
+        }), 200
+
+    except Exception as error:
+        return jsonify({
+            "success": False,
+            "error": str(error),
         }), 500
 
 

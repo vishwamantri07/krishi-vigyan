@@ -27,6 +27,8 @@ import {
 
 import GlassCard from "../components/common/GlassCard";
 import StatCard from "../components/common/StatCard";
+import { useLanguage } from "../i18n/useLanguage";
+import { getActiveLocale } from "../i18n/translations";
 
 import {
   generateForecast,
@@ -89,7 +91,30 @@ const marketApiMapping: Record<Market, string> = {
   Dharwar: "Dharwar",
 };
 
+const marketDistrictMapping: Record<Market, string> = {
+  Hubballi: "Dharwad",
+  Bengaluru: "Bengaluru",
+  "Bengaluru Binny Mill": "Bengaluru",
+  Belagavi: "Belagavi",
+  Dharwar: "Dharwad",
+};
+
+function formatForecastDate(value: string, short = false) {
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(parsed.getTime())
+    ? value
+    : parsed.toLocaleDateString(getActiveLocale(), {
+        ...(short ? { month: "short", day: "numeric" } : {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }),
+        timeZone: "UTC",
+      });
+}
+
 export default function Forecast() {
+  const { t } = useLanguage();
   const [commodity, setCommodity] =
     useState<Commodity>("Tomato");
 
@@ -140,11 +165,11 @@ export default function Forecast() {
     horizon !== applied.horizon;
 
   const formatPrice = (value: number) =>
-    `₹${value.toLocaleString("en-IN", {
+    `₹${value.toLocaleString(getActiveLocale(), {
       maximumFractionDigits: 2,
     })}`;
 
-  // Fetch historical data and generate forecast.
+  // Fetch historical data and calculate price estimates.
   const loadForecast = useCallback(
     async (
       selectedCommodity: Commodity,
@@ -230,7 +255,7 @@ export default function Forecast() {
           );
         }
 
-        // Generate forecast using the existing engine.
+        // Calculate estimates using the existing engine.
         const forecast = generateForecast(
           history,
           selectedHorizon
@@ -287,9 +312,7 @@ export default function Forecast() {
           setModelStatus("Unavailable");
         }
 
-        setMessage(
-          `${selectedHorizon}-day linear trend baseline generated using ${history.length} historical observations.`
-        );
+        setMessage("Price estimate updated using saved market records.");
       } catch (err) {
         const errorMessage =
           err instanceof Error
@@ -323,7 +346,7 @@ export default function Forecast() {
     };
   }, [loadForecast]);
 
-  // Generate forecast using selected parameters.
+  // Calculate estimates using selected parameters.
   function runForecast() {
     loadForecast(
       commodity,
@@ -366,7 +389,7 @@ export default function Forecast() {
           item.upperBound,
           mlResult
             ? "SQLite historical data and trained Random Forest estimate"
-            : "SQLite historical data; linear trend baseline only",
+            : "SQLite historical data; price estimates based on past trends only",
         ].join(",")
     );
 
@@ -375,9 +398,7 @@ export default function Forecast() {
       `${applied.commodity}_${applied.market}_forecast.csv`
     );
 
-    setMessage(
-      "Forecast CSV exported successfully."
-    );
+    setMessage("Price report downloaded successfully.");
   }
 
   // Loading screen.
@@ -391,11 +412,11 @@ export default function Forecast() {
         />
 
         <h2 className="text-xl font-semibold">
-          Loading historical mandi prices...
+          {t("Loading historical mandi prices...")}
         </h2>
 
         <p className="text-[#A7B99B] mt-2">
-          Connecting to the backend database.
+          {t("Connecting to the backend database.")}
         </p>
       </main>
     );
@@ -407,7 +428,7 @@ export default function Forecast() {
       <main className="space-y-5">
         <GlassCard>
           <h2 className="text-xl font-semibold">
-            Forecast Data Unavailable
+            {t("Forecast Data Unavailable")}
           </h2>
 
           <p
@@ -417,13 +438,12 @@ export default function Forecast() {
                 : "text-red-400"
             }`}
           >
-            {error ||
-              "No historical data available."}
+            {t(error || "No historical data available.")}
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5">
             <label className="block text-[#A7B99B]">
-              Select Commodity
+              {t("Select Commodity")}
               <select
                 value={commodity}
                 onChange={(event) =>
@@ -433,14 +453,14 @@ export default function Forecast() {
               >
                 {commodities.map((item) => (
                   <option key={item} value={item}>
-                    {item}
+                    {t(item)}
                   </option>
                 ))}
               </select>
             </label>
 
             <label className="block text-[#A7B99B]">
-              Select Market
+              {t("Select Market")}
               <select
                 value={market}
                 onChange={(event) =>
@@ -450,7 +470,7 @@ export default function Forecast() {
               >
                 {markets.map((item) => (
                   <option key={item} value={item}>
-                    {item}
+                    {t(item)}
                   </option>
                 ))}
               </select>
@@ -469,7 +489,7 @@ export default function Forecast() {
                     : "bg-black/20 border border-white/10"
                 }`}
               >
-                {day} {day === 1 ? "Day" : "Days"}
+                {day} {t(day === 1 ? "Day" : "Days")}
               </button>
             ))}
           </div>
@@ -480,7 +500,7 @@ export default function Forecast() {
             className="primary-button mt-5 flex items-center gap-2"
           >
             <RefreshCw size={18} />
-            Retry
+            {t("Retry")}
           </button>
         </GlassCard>
       </main>
@@ -547,17 +567,17 @@ export default function Forecast() {
             />
 
             <h1 className="text-3xl font-bold">
-              Future Prices
+              {t("Future Prices")}
             </h1>
           </div>
 
           <p className="text-[#A7B99B] mt-2">
-            Predictive agricultural market intelligence
+            {t("Predictive agricultural market intelligence")}
           </p>
         </div>
 
         <div className="rounded-xl border border-green-400/30 bg-green-400/10 px-4 py-3 text-green-300 text-sm">
-          Historical Data Connected
+          {t("Historical Data Connected")}
         </div>
       </section>
 
@@ -565,7 +585,7 @@ export default function Forecast() {
 
       <GlassCard>
         <h2 className="text-xl font-semibold mb-5">
-          Forecast Parameters
+          {t("Forecast Parameters")}
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -575,7 +595,7 @@ export default function Forecast() {
               htmlFor="commodity"
               className="block mb-2 text-[#A7B99B]"
             >
-              Select Commodity
+              {t("Select Commodity")}
             </label>
 
             <select
@@ -593,7 +613,7 @@ export default function Forecast() {
                   key={item}
                   value={item}
                 >
-                  {item}
+                  {t(item)}
                 </option>
               ))}
             </select>
@@ -604,7 +624,7 @@ export default function Forecast() {
               htmlFor="market"
               className="block mb-2 text-[#A7B99B]"
             >
-              Select Market
+              {t("Select Market")}
             </label>
 
             <select
@@ -622,7 +642,7 @@ export default function Forecast() {
                   key={item}
                   value={item}
                 >
-                  {item}
+                  {t(item)}
                 </option>
               ))}
             </select>
@@ -630,7 +650,7 @@ export default function Forecast() {
 
           <div>
             <p className="mb-2 text-[#A7B99B]">
-              Forecast Horizon
+              {t("Forecast Horizon")}
             </p>
 
             <div className="flex gap-2">
@@ -645,7 +665,7 @@ export default function Forecast() {
                       : "bg-black/20 border border-white/10"
                   }`}
                 >
-                  {day} {day === 1 ? "Day" : "Days"}
+                  {day} {t(day === 1 ? "Day" : "Days")}
                 </button>
               ))}
             </div>
@@ -662,8 +682,8 @@ export default function Forecast() {
           >
             <Sparkles size={18} />
             {loading
-              ? "Loading..."
-              : "Generate Forecast"}
+              ? t("Loading...")
+              : t("Predict Crop Price")}
           </button>
 
           <button
@@ -672,7 +692,7 @@ export default function Forecast() {
             className="secondary-button flex items-center gap-2 disabled:opacity-50"
           >
             <RefreshCw size={18} />
-            Reset
+            {t("Reset")}
           </button>
 
           <button
@@ -680,14 +700,14 @@ export default function Forecast() {
             className="secondary-button flex items-center gap-2"
           >
             <Download size={18} />
-            Download Forecast
+            {t("Download Price Report")}
           </button>
 
         </div>
 
         {pending && (
           <p className="text-amber-300 text-sm mt-4">
-            Parameters changed. Generate a new forecast to update the results.
+            {t("Parameters changed. Predict Crop Price again to update the results.")}
           </p>
         )}
 
@@ -696,7 +716,7 @@ export default function Forecast() {
             role="status"
             className="text-lime-300 text-sm mt-4"
           >
-            {message}
+            {t(message)}
           </p>
         )}
 
@@ -705,7 +725,7 @@ export default function Forecast() {
             role="alert"
             className="text-red-400 text-sm mt-4"
           >
-            {error}
+            {t(error)}
           </p>
         )}
 
@@ -714,7 +734,9 @@ export default function Forecast() {
             role="alert"
             className="text-amber-300 text-sm mt-4"
           >
-            ML forecast unavailable: {modelError} The linear trend baseline remains available.
+            {t("Additional price estimate unavailable: {error} Price based on past trends remains available.", {
+              error: t(modelError),
+            })}
           </p>
         )}
       </GlassCard>
@@ -726,17 +748,17 @@ export default function Forecast() {
 
           <div>
             <p className="text-sm text-[#A7B99B]">
-              Historical Data Source
+              {t("Historical Data Source")}
             </p>
 
             <h3 className="font-semibold mt-1 text-lime-300">
-              {dataSource}
+              {t(dataSource)}
             </h3>
           </div>
 
           <div>
             <p className="text-sm text-[#A7B99B]">
-              Historical Observations
+              {t("Historical Observations")}
             </p>
 
             <h3 className="font-semibold mt-1">
@@ -752,51 +774,53 @@ export default function Forecast() {
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
 
         <StatCard
-          title="Last Observed Price"
+          title={t("Last Observed Price")}
           value={formatPrice(result.currentPrice)}
-          subtitle="Per quintal"
+          subtitle={t("Per quintal")}
           icon={IndianRupee}
         />
 
         <StatCard
-          title="ML Forecast Price"
+          title={t("Estimated Crop Price")}
           value={
             finalMlPrediction === undefined
-              ? "Unavailable"
+              ? t("Unavailable")
               : formatPrice(finalMlPrediction)
           }
           subtitle={
             finalMlPrediction === undefined
-              ? "No trained-model estimate available"
-              : `Random Forest estimate after ${applied.horizon} day(s)`
+              ? t("No trained-model estimate available")
+              : t("Random Forest estimate after {days} day(s)", {
+                  days: applied.horizon,
+                })
           }
           icon={ChartLine}
           color="#60A5FA"
         />
 
         <StatCard
-          title="ML Expected Price Change"
+          title={t("Predicted Price Change")}
           value={
             mlPriceChange === null
-              ? "Unavailable"
+              ? t("Unavailable")
               : `${mlPriceChange >= 0 ? "+" : ""}${mlPriceChange.toFixed(2)}%`
           }
           subtitle={
             mlPriceChange === null
-              ? "No trained-model estimate available"
-              : "Relative to last observed price"
+              ? t("No trained-model estimate available")
+              : t("Relative to last observed price")
           }
           icon={TrendIcon}
           color={trendColor}
         />
 
         <StatCard
-          title="ML Market Trend"
-          value={mlTrend}
+          title={t("ML Market Trend")}
+          value={t(mlTrend)}
           subtitle={
             mlPriceChange === null
-              ? "No trained-model estimate available"
-              : "Based on Random Forest estimates"
+              ? t("No trained-model estimate available")
+              : t("Based on Random Forest estimates")
           }
           icon={TrendIcon}
           color={trendColor}
@@ -811,11 +835,15 @@ export default function Forecast() {
 
           <div>
             <h2 className="text-xl font-semibold">
-              Historical Price & Forecast
+              {t("Historical Price & Forecast")}
             </h2>
 
             <p className="text-sm text-[#A7B99B] mt-2">
-              {applied.commodity} · {applied.market} · {applied.horizon}-day forecast
+              {t("{crop} · {market} · {days}-day forecast", {
+                crop: t(applied.commodity),
+                market: t(applied.market),
+                days: applied.horizon,
+              })}
             </p>
           </div>
 
@@ -830,7 +858,7 @@ export default function Forecast() {
                 }
                 className="accent-lime-400"
               />
-              Show Last-Observed Baseline
+              {t("Show Last-Observed Baseline")}
             </label>
 
             <label className="flex items-center gap-2 text-sm">
@@ -842,7 +870,7 @@ export default function Forecast() {
                 }
                 className="accent-lime-400"
               />
-              Show Estimate Range
+              {t("Show Estimate Range")}
             </label>
 
           </div>
@@ -868,7 +896,7 @@ export default function Forecast() {
               stroke="#A7B99B"
               tick={{ fontSize: 11 }}
               tickFormatter={(value: string) =>
-                value.slice(5)
+                formatForecastDate(value, true)
               }
             />
 
@@ -881,6 +909,7 @@ export default function Forecast() {
             />
 
             <Tooltip
+              labelFormatter={(value) => formatForecastDate(String(value))}
               contentStyle={{
                 background: "#20331A",
                 border: "1px solid #405436",
@@ -895,7 +924,7 @@ export default function Forecast() {
               <Area
                 type="linear"
                 dataKey="range"
-                name="Linear Trend Estimate Range (illustrative)"
+                name={t("Linear Trend Estimate Range (illustrative)")}
                 stroke="none"
                 fill="#60A5FA"
                 fillOpacity={0.15}
@@ -906,7 +935,7 @@ export default function Forecast() {
             <Line
               type="linear"
               dataKey="actual"
-              name="Historical Mandi Price"
+              name={t("Historical Mandi Price")}
               stroke="#A3E635"
               strokeWidth={3}
               dot={false}
@@ -916,7 +945,7 @@ export default function Forecast() {
             <Line
               type="linear"
               dataKey="predicted"
-              name="Linear Trend Baseline"
+              name={t("Price Based on Past Trends")}
               stroke="#60A5FA"
               strokeWidth={3}
               strokeDasharray="6 4"
@@ -928,7 +957,7 @@ export default function Forecast() {
               <Line
                 type="linear"
                 dataKey="mlPredicted"
-                name="Random Forest ML Estimate"
+                name={t("Estimated Crop Price")}
                 stroke="#C084FC"
                 strokeWidth={3}
                 strokeDasharray="3 3"
@@ -941,7 +970,7 @@ export default function Forecast() {
               <Line
                 type="linear"
                 dataKey="baseline"
-                name="Last-Observed Price Baseline"
+                name={t("Last-Observed Price Baseline")}
                 stroke="#FBBF24"
                 strokeWidth={2}
                 strokeDasharray="5 5"
@@ -960,7 +989,7 @@ export default function Forecast() {
                 stroke="#A7B99B"
                 strokeDasharray="4 4"
                 label={{
-                  value: "Forecast Start",
+                  value: t("Forecast Start"),
                   fill: "#A7B99B",
                   fontSize: 11,
                   position: "insideTopRight",
@@ -971,10 +1000,7 @@ export default function Forecast() {
         </ResponsiveContainer>
 
         <p className="text-xs text-[#A7B99B] mt-4">
-          Historical values are based on stored mandi common selling prices.
-          Random Forest values are model estimates; the linear trend is shown
-          separately as a baseline.
-          Prices are in rupees per quintal.
+          {t("Historical values are based on stored mandi common selling prices. Additional estimated prices use the model; prices based on past trends are shown separately. Prices are in rupees per quintal.")}
         </p>
       </GlassCard>
 
@@ -984,24 +1010,24 @@ export default function Forecast() {
 
         {[
           {
-            label: "Linear Trend Lower Estimate",
+            label: "Minimum Expected Price",
             value: result.lowerBound,
             color: "#FBBF24",
           },
           {
-            label: "Linear Trend Expected Estimate",
+            label: "Expected Future Price",
             value: result.predictedPrice,
             color: "#A3E635",
           },
           {
-            label: "Linear Trend Upper Estimate",
+            label: "Maximum Expected Price",
             value: result.upperBound,
             color: "#60A5FA",
           },
         ].map((item) => (
           <GlassCard key={item.label}>
             <p className="text-[#A7B99B]">
-              {item.label}
+              {t(item.label)}
             </p>
 
             <h3
@@ -1012,7 +1038,7 @@ export default function Forecast() {
             </h3>
 
             <p className="text-xs text-[#A7B99B] mt-2">
-              End of selected forecast horizon
+              {t("End of selected forecast horizon")}
             </p>
           </GlassCard>
         ))}
@@ -1028,33 +1054,44 @@ export default function Forecast() {
           />
 
           <h2 className="text-xl font-semibold">
-            Explainable Forecast Insights
+            {t("Price Estimate Details – {crop} in {district}", {
+              crop: t(commodity),
+              district: t(marketDistrictMapping[market]),
+            })}
           </h2>
         </div>
 
         <div className="space-y-3 text-[#D9F99D]">
 
           <p>
-            {applied.commodity} prices in {applied.market}:{" "}
+            {t("Prices for {crop} in {market}.", {
+              crop: t(applied.commodity),
+              market: t(applied.market),
+            })}{" "}
             {finalMlPrediction === undefined
-              ? "the trained-model forecast is unavailable."
-              : `the Random Forest estimate is ${formatPrice(finalMlPrediction)}.`}
-            {" "}The linear trend baseline is{" "}
-            {formatPrice(result.predictedPrice)}.
+              ? t("The trained-model forecast is unavailable.")
+              : t("The estimated price is {price}.", {
+                  price: formatPrice(finalMlPrediction),
+                })}{" "}
+            {t("The price based on past trends is {price}.", {
+              price: formatPrice(result.predictedPrice),
+            })}
           </p>
 
           <p>
-          Linear trend baseline daily slope:{" "}
+          {t("Daily price change based on past trends:")}{" "}
             <strong>
               ₹{result.dailySlope.toFixed(2)}
             </strong>{" "}
-            per quintal per day.
+            {t("per quintal per day.")}
           </p>
 
           <p>
             {mlPriceChange === null
-              ? "ML expected price change is unavailable. The displayed estimate range belongs to the linear trend baseline."
-              : `ML expected price change over ${applied.horizon} day(s): `}
+              ? t("Predicted price change is unavailable. The displayed price range is based on past trends.")
+              : t("Predicted price change over {days} day(s):", {
+                  days: applied.horizon,
+                })}
             {mlPriceChange !== null && (
               <strong style={{ color: trendColor }}>
                 {mlPriceChange.toFixed(2)}%
@@ -1063,11 +1100,7 @@ export default function Forecast() {
           </p>
 
           <p className="text-sm text-[#A7B99B]">
-            The Random Forest recursively estimates future prices from crop,
-            market, calendar, and prior-price features. The linear baseline
-            fits the latest seven actual observations. Weather, arrivals,
-            demand, and external market events are not included. The linear
-            estimate range is illustrative, not a validated confidence interval.
+            {t("The additional price estimate uses crop, market, calendar, and previous-price information. The estimate based on past trends uses the latest seven actual observations. Weather, arrivals, demand, and external market events are not included. The price range is illustrative, not a validated confidence interval.")}
           </p>
 
         </div>
@@ -1077,7 +1110,7 @@ export default function Forecast() {
 
       <GlassCard>
         <h2 className="text-xl font-semibold mb-5">
-          Day-wise Forecast
+          {t("Day-wise Price Estimates")}
         </h2>
 
         <div className="overflow-x-auto">
@@ -1087,16 +1120,16 @@ export default function Forecast() {
               <tr>
                 {[
                   "Date",
-                  "ML Forecast Estimate",
-                  "Linear Trend Baseline",
-                  "Linear Trend Lower Estimate",
-                  "Linear Trend Upper Estimate",
+                  "Estimated Crop Price",
+                  "Price Based on Past Trends",
+                  "Minimum Expected Price",
+                  "Maximum Expected Price",
                 ].map((heading) => (
                   <th
                     key={heading}
                     className="p-3 text-[#D9F99D] whitespace-nowrap"
                   >
-                    {heading}
+                    {t(heading)}
                   </th>
                 ))}
               </tr>
@@ -1109,13 +1142,13 @@ export default function Forecast() {
                   className="border-b border-white/10 hover:bg-white/5"
                 >
                   <td className="p-3">
-                    {item.date}
+                    {formatForecastDate(item.date)}
                   </td>
 
                   <td className="p-3 text-lime-300">
                     {mlPricesByDate.has(item.date)
                       ? formatPrice(mlPricesByDate.get(item.date)!)
-                      : "Unavailable"}
+                      : t("Unavailable")}
                   </td>
 
                   <td className="p-3">
@@ -1148,11 +1181,11 @@ export default function Forecast() {
 
           <div>
             <h2 className="text-xl font-semibold">
-              Forecast Engine Status
+              {t("Prediction System Status")}
             </h2>
 
             <p className="text-[#A7B99B] text-sm">
-              Model integration information
+              {t("Model integration information")}
             </p>
           </div>
         </div>
@@ -1163,8 +1196,8 @@ export default function Forecast() {
             [
               "Current Engine",
               mlResult
-                ? "Random Forest ML + Linear Trend Baseline"
-                : "Linear Trend Baseline",
+                ? "Model estimate and past price trends"
+                : "Price Based on Past Trends",
             ],
             ["Data Source", dataSource],
             ["Historical Observations", String(historyCount)],
@@ -1172,21 +1205,21 @@ export default function Forecast() {
             [
               "Trained ML Model",
               modelStatus === "Integrated"
-                ? `${mlResult?.model}: Integrated`
-                : modelStatus,
+                ? "Available"
+                : t(modelStatus),
             ],
-            ["Baseline", "Linear Trend Forecast"],
+            ["Price Estimate Method", "Price Based on Past Trends"],
           ].map(([label, value]) => (
             <div
               key={label}
               className="bg-black/20 rounded-xl p-4"
             >
               <p className="text-sm text-[#A7B99B]">
-                {label}
+                {t(label)}
               </p>
 
               <p className="font-semibold mt-2">
-                {value}
+                {t(value)}
               </p>
             </div>
           ))}

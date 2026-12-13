@@ -1,14 +1,74 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL:
-    import.meta.env.VITE_API_BASE_URL ||
-    "http://127.0.0.1:5000",
+ baseURL: "",
   timeout: 30000,
+  withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
 });
+
+export interface FarmerAuthResult {
+  success: boolean;
+  farmer?: { name: string };
+  resend_after_seconds?: number;
+  expires_in_seconds?: number;
+}
+
+export interface FarmerSessionResult {
+  authenticated: boolean;
+  farmer?: { name: string };
+}
+
+export async function requestFarmerOtp(
+  name: string,
+  mobile: string
+): Promise<FarmerAuthResult> {
+  const response = await api.post<FarmerAuthResult>(
+    "/api/auth/otp/request",
+    { name, mobile }
+  );
+  return response.data;
+}
+
+export async function resendFarmerOtp(
+  mobile: string
+): Promise<FarmerAuthResult> {
+  const response = await api.post<FarmerAuthResult>(
+    "/api/auth/otp/resend",
+    { mobile }
+  );
+  return response.data;
+}
+
+export async function verifyFarmerOtp(
+  mobile: string,
+  otp: string,
+  name: string
+): Promise<FarmerAuthResult> {
+  const response = await api.post<FarmerAuthResult>(
+    "/api/auth/otp/verify",
+    { mobile, otp, name }
+  );
+  return response.data;
+}
+
+export async function getFarmerSession(): Promise<FarmerSessionResult> {
+  const response = await api.get<FarmerSessionResult>("/api/auth/session");
+  return response.data;
+}
+
+export async function logoutFarmer(): Promise<void> {
+  await api.post("/api/auth/logout");
+}
+
+export function getFarmerAuthErrorCode(error: unknown): string {
+  if (axios.isAxiosError<{ error?: string }>(error)) {
+    return error.response?.data?.error || "request_failed";
+  }
+  return "request_failed";
+}
 
 // Forecast interfaces
 export interface ForecastRequest {
@@ -85,6 +145,42 @@ export interface LiveMandiResponse {
   report: MandiCombination[];
 }
 
+export interface MarketPricePoint {
+  date: string;
+  modal_price: number;
+}
+
+export interface MarketArrivalPoint {
+  date: string;
+  market: string;
+  arrival_quantity: number;
+}
+
+export interface MarketPriceResponse {
+  success: boolean;
+  market: string;
+  database_markets: string[];
+  crop: string | null;
+  available_crops: string[];
+  source: string[];
+  last_updated_at: string | null;
+  refresh_available: boolean;
+  data_status: "current" | "historical" | "unavailable";
+  message: string | null;
+  latest: {
+    report_date: string;
+    modal_price: number | null;
+    min_price: number | null;
+    max_price: number | null;
+    arrival_quantity: number | null;
+    arrival_status: "available" | "multiple_values" | "not_reported";
+    record_count: number;
+    markets: string[];
+  } | null;
+  price_trend: MarketPricePoint[];
+  arrival_history: MarketArrivalPoint[];
+}
+
 export interface HistoricalMandiRecord {
   crop: string;
   location: string | null;
@@ -130,6 +226,18 @@ export async function getMLForecast(
 export async function getLiveMandi(): Promise<LiveMandiResponse> {
   const response = await api.get<LiveMandiResponse>(
     "/api/live-mandi"
+  );
+
+  return response.data;
+}
+
+export async function getMarketPrices(
+  market: string,
+  crop?: string
+): Promise<MarketPriceResponse> {
+  const response = await api.get<MarketPriceResponse>(
+    "/api/market-prices",
+    { params: { market, ...(crop ? { crop } : {}) } }
   );
 
   return response.data;

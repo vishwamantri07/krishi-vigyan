@@ -17,6 +17,7 @@ import {
 
 import GlassCard from "../components/common/GlassCard";
 import StatCard from "../components/common/StatCard";
+import { useLanguage } from "../i18n/useLanguage";
 
 import {
   demoCSV,
@@ -38,6 +39,7 @@ import type {
 } from "../types";
 
 export default function DataHub() {
+  const { t } = useLanguage();
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [filename, setFilename] = useState("");
@@ -171,7 +173,7 @@ export default function DataHub() {
   function resetDataset() {
     if (
       !window.confirm(
-        "Remove the current dataset from this page?"
+        t("Remove the current dataset from this page?")
       )
     ) {
       return;
@@ -237,17 +239,16 @@ export default function DataHub() {
           <Database size={32} color="#A3E635" />
 
           <h1 className="text-3xl font-bold">
-            Crop Data
+            {t("Crop Data")}
           </h1>
         </div>
 
         <p className="text-[#A7B99B] mt-2">
-          Agricultural dataset ingestion,
-          validation and normalization
+          {t("Agricultural dataset ingestion, validation and normalization")}
         </p>
 
         <p className="text-amber-300 text-sm mt-2">
-          Local processing mode — backend not required
+          {t("Local processing mode — backend not required")}
         </p>
       </section>
 
@@ -256,7 +257,7 @@ export default function DataHub() {
       <GlassCard>
 
         <h2 className="text-xl font-semibold mb-5">
-          Import Agricultural Dataset
+          {t("Import Agricultural Dataset")}
         </h2>
 
         <input
@@ -295,11 +296,11 @@ export default function DataHub() {
           />
 
           <h3 className="text-lg font-semibold">
-            Drag and drop your CSV file
+            {t("Drag and drop your CSV file")}
           </h3>
 
           <p className="text-[#A7B99B] text-sm mt-2">
-            CSV format only · Maximum size 10 MB
+            {t("CSV format only · Maximum size 10 MB")}
           </p>
 
           <button
@@ -307,7 +308,7 @@ export default function DataHub() {
             onClick={() => fileInput.current?.click()}
             className="primary-button mt-5"
           >
-            {loading ? "Reading File..." : "Browse Files"}
+            {loading ? t("Reading File...") : t("Browse Files")}
           </button>
 
         </div>
@@ -320,7 +321,7 @@ export default function DataHub() {
             className="secondary-button flex items-center gap-2"
           >
             <Database size={18} />
-            Load Demo Dataset
+            {t("Load Demo Dataset")}
           </button>
 
           <button
@@ -333,7 +334,7 @@ export default function DataHub() {
             className="secondary-button flex items-center gap-2"
           >
             <Download size={18} />
-            Download Template
+            {t("Download Template")}
           </button>
 
         </div>
@@ -344,7 +345,7 @@ export default function DataHub() {
             className="mt-4 text-red-300 bg-red-500/10
             rounded-xl p-3"
           >
-            {error}
+            {t(error)}
           </p>
         )}
 
@@ -354,7 +355,7 @@ export default function DataHub() {
             className="mt-4 text-lime-300
             bg-lime-500/10 rounded-xl p-3"
           >
-            {message}
+            {t(message)}
           </p>
         )}
 
@@ -383,7 +384,7 @@ export default function DataHub() {
                   </h3>
 
                   <p className="text-sm text-[#A7B99B]">
-                    {source}
+                    {t(source)}
                   </p>
                 </div>
 
@@ -396,7 +397,7 @@ export default function DataHub() {
                 flex items-center gap-2 text-red-300"
               >
                 <Trash2 size={18} />
-                Remove Dataset
+                {t("Remove Dataset")}
               </button>
 
             </div>
@@ -406,19 +407,19 @@ export default function DataHub() {
 
               {[
                 {
-                  title: "Original Records",
+                  title: t("Original Records"),
                   value: rows.length,
                 },
                 {
-                  title: "Columns",
+                  title: t("Columns"),
                   value: displayedColumns.length,
                 },
                 {
-                  title: "Markets",
+                  title: t("Markets"),
                   value: markets.size,
                 },
                 {
-                  title: "Commodities",
+                  title: t("Commodities"),
                   value: crops.size,
                 },
               ].map((item) => (
@@ -446,7 +447,7 @@ export default function DataHub() {
           <GlassCard>
 
             <h2 className="text-xl font-semibold mb-4">
-              Dataset Processing
+              {t("Dataset Processing")}
             </h2>
 
             <div className="flex flex-wrap gap-3">
@@ -458,7 +459,7 @@ export default function DataHub() {
                 flex items-center gap-2"
               >
                 <ShieldCheck size={18} />
-                Validate Dataset
+                {t("Validate Dataset")}
               </button>
 
               <button
@@ -468,7 +469,7 @@ export default function DataHub() {
                 flex items-center gap-2"
               >
                 <Filter size={18} />
-                Clean Dataset
+                {t("Clean Dataset")}
               </button>
 
               <button
@@ -485,7 +486,7 @@ export default function DataHub() {
                 flex items-center gap-2"
               >
                 <Download size={18} />
-                Download Cleaned CSV
+                {t("Download Cleaned CSV")}
               </button>
 
               <button
@@ -500,7 +501,7 @@ export default function DataHub() {
                 flex items-center gap-2"
               >
                 <RefreshCw size={18} />
-                View Original Data
+                {t("View Original Data")}
               </button>
 
             </div>
@@ -516,33 +517,33 @@ export default function DataHub() {
                 sm:grid-cols-2 xl:grid-cols-4 gap-4">
 
                 <StatCard
-                  title="Missing Records"
+                  title={t("Missing Records")}
                   value={String(report.missingRecords)}
-                  subtitle="Incomplete required fields"
+                  subtitle={t("Incomplete required fields")}
                   icon={AlertTriangle}
                   color="#FBBF24"
                 />
 
                 <StatCard
-                  title="Duplicate Records"
+                  title={t("Duplicate Records")}
                   value={String(report.duplicateRecords)}
-                  subtitle="Repeated valid records"
+                  subtitle={t("Repeated valid records")}
                   icon={Copy}
                   color="#F87171"
                 />
 
                 <StatCard
-                  title="Invalid Records"
+                  title={t("Invalid Records")}
                   value={String(report.invalidRecords)}
-                  subtitle="Invalid dates or numeric values"
+                  subtitle={t("Invalid dates or numeric values")}
                   icon={AlertTriangle}
                   color="#FB923C"
                 />
 
                 <StatCard
-                  title="Valid Records"
+                  title={t("Valid Records")}
                   value={String(report.cleanRecords)}
-                  subtitle="Valid unique records"
+                  subtitle={t("Valid unique records")}
                   icon={CheckCircle}
                 />
 
@@ -555,11 +556,11 @@ export default function DataHub() {
 
                   <div>
                     <h2 className="text-xl font-semibold">
-                      Original Dataset Quality
+                      {t("Original Dataset Quality")}
                     </h2>
 
                     <p className="text-sm text-[#A7B99B] mt-1">
-                      Percentage of valid unique records
+                      {t("Percentage of valid unique records")}
                     </p>
                   </div>
 
@@ -584,14 +585,17 @@ export default function DataHub() {
                 </div>
 
                 <p className="text-sm text-[#A7B99B] mt-3">
-                  {report.cleanRecords} valid records out of{" "}
-                  {report.totalRecords} original records.
+                  {t("{valid} valid records out of {total} original records.", {
+                    valid: report.cleanRecords,
+                    total: report.totalRecords,
+                  })}
                 </p>
 
                 {cleaned && (
                   <p className="text-lime-300 mt-3">
-                    Cleaning complete.{" "}
-                    {cleanedRows.length} records retained.
+                    {t("Cleaning complete. {count} records retained.", {
+                      count: cleanedRows.length,
+                    })}
                   </p>
                 )}
 
@@ -608,11 +612,11 @@ export default function DataHub() {
               justify-between items-center gap-3 mb-5">
 
               <h2 className="text-xl font-semibold">
-                Dataset Preview
+                {t("Dataset Preview")}
               </h2>
 
               <span className="text-sm text-[#A3E635]">
-                {cleaned ? "Cleaned Data" : "Original Data"}
+                {t(cleaned ? "Cleaned Data" : "Original Data")}
               </span>
 
             </div>
@@ -631,7 +635,7 @@ export default function DataHub() {
                         className="p-3 whitespace-nowrap
                         text-[#D9F99D]"
                       >
-                        {column.replace(/_/g, " ")}
+                        {t(column.replace(/_/g, " "))}
                       </th>
                     ))}
 
@@ -669,7 +673,7 @@ export default function DataHub() {
                             }`}
                           >
                             {missing
-                              ? "Missing"
+                              ? t("Missing")
                               : String(value)}
                           </td>
                         );
@@ -684,7 +688,7 @@ export default function DataHub() {
 
               {displayedRows.length === 0 && (
                 <p className="p-5 text-[#A7B99B]">
-                  No valid records remain after cleaning.
+                  {t("No valid records remain after cleaning.")}
                 </p>
               )}
 
@@ -694,16 +698,14 @@ export default function DataHub() {
               justify-between items-center gap-3 mt-5">
 
               <p className="text-sm text-[#A7B99B]">
-                Showing{" "}
-                {displayedRows.length === 0
-                  ? 0
-                  : (page - 1) * pageSize + 1}
-                –
-                {Math.min(
-                  page * pageSize,
-                  displayedRows.length
-                )}{" "}
-                of {displayedRows.length} records
+                {t("Showing {start}–{end} of {total} records", {
+                  start:
+                    displayedRows.length === 0
+                      ? 0
+                      : (page - 1) * pageSize + 1,
+                  end: Math.min(page * pageSize, displayedRows.length),
+                  total: displayedRows.length,
+                })}
               </p>
 
               <div className="flex items-center gap-3">
@@ -715,7 +717,7 @@ export default function DataHub() {
                   }
                   className="secondary-button"
                 >
-                  Previous
+                  {t("Previous")}
                 </button>
 
                 <span className="text-sm">
@@ -729,7 +731,7 @@ export default function DataHub() {
                   }
                   className="secondary-button"
                 >
-                  Next
+                  {t("Next")}
                 </button>
 
               </div>

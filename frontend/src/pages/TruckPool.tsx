@@ -13,6 +13,8 @@ import {
 } from "recharts";
 
 import GlassCard from "../components/common/GlassCard";
+import { useLanguage } from "../i18n/useLanguage";
+import { getActiveLocale } from "../i18n/translations";
 import { optimizePool } from "../utils/poolOptimizer";
 import type { PoolInput } from "../utils/poolOptimizer";
 
@@ -32,36 +34,17 @@ const initialInput: PoolInput = {
 };
 
 const money = (value: number) =>
-  value.toLocaleString("en-IN", {
+  value.toLocaleString(getActiveLocale(), {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 2,
   });
 
-const numericFields: {
-  key: keyof Omit<
-    PoolInput,
-    "crop" | "corridor" | "destination"
-  >;
-  label: string;
-}[] = [
-  { key: "quantity", label: "Your harvest (quintals)" },
-  { key: "capacity", label: "Truck capacity (quintals)" },
-  {
-    key: "demandCapacity",
-    label: "Destination demand capacity (quintals)",
-  },
-  { key: "localPrice", label: "Local price (₹/q)" },
-  { key: "marketPrice", label: "Destination price (₹/q)" },
-  { key: "soloFreight", label: "Solo freight (₹)" },
-  { key: "truckFreight", label: "Shared truck freight (₹)" },
-  { key: "localFreight", label: "Local freight (₹)" },
-  { key: "pickupDay", label: "Pickup day (0 = today)" },
-];
-
 export default function TruckPool() {
+  const { t } = useLanguage();
   const [input, setInput] =
     useState<PoolInput>(initialInput);
+  const [source, setSource] = useState("Hubballi");
 
   const [result, setResult] = useState(
     () => optimizePool(initialInput)
@@ -69,12 +52,15 @@ export default function TruckPool() {
 
   const [applied, setApplied] =
     useState<PoolInput>(initialInput);
+  const [appliedSource, setAppliedSource] =
+    useState("Hubballi");
 
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(false);
 
   const pending =
-    JSON.stringify(input) !== JSON.stringify(applied);
+    JSON.stringify(input) !== JSON.stringify(applied) ||
+    source !== appliedSource;
 
   function update<K extends keyof PoolInput>(
     key: K,
@@ -89,11 +75,28 @@ export default function TruckPool() {
     setError("");
   }
 
+  function updateSource(value: string) {
+    setSource(value);
+    setConfirmed(false);
+    setError("");
+  }
+
   function calculate() {
     try {
+      if (input.quantity > input.capacity) {
+        throw new Error(
+          "Your quantity cannot be greater than the total truck capacity."
+        );
+      }
+
+      if (!source.trim()) {
+        throw new Error("Enter a pickup location.");
+      }
+
       const output = optimizePool(input);
       setResult(output);
       setApplied({ ...input });
+      setAppliedSource(source.trim());
       setConfirmed(false);
       setError("");
     } catch (err) {
@@ -105,21 +108,17 @@ export default function TruckPool() {
     }
   }
 
-  function reset() {
-    setInput(initialInput);
-    setApplied(initialInput);
-    setResult(optimizePool(initialInput));
-    setConfirmed(false);
-    setError("");
-  }
-
   const chartData = [
-    { name: "Local mandi", revenue: result.localNet },
-    { name: "Solo truck", revenue: result.soloNet },
+    { name: t("Sell locally"), revenue: result.localNet },
+    { name: t("Hire a truck yourself"), revenue: result.soloNet },
     ...(result.poolAvailable
-      ? [{ name: "Shared truck", revenue: result.pooledNet }]
+      ? [{ name: t("Share a truck"), revenue: result.pooledNet }]
       : []),
   ];
+  const remainingCapacity = Math.max(
+    0,
+    applied.capacity - result.totalQuantity
+  );
 
   return (
     <div className="space-y-6">
@@ -128,45 +127,61 @@ export default function TruckPool() {
           <Truck size={34} color="#A3E635" />
 
           <h1 className="text-3xl font-bold">
-            KRISHI-POOL
+            {t("Truck Pool")}
           </h1>
         </div>
 
         <p className="text-[#A7B99B] mt-2">
-          Cooperative Freight Sharing for Small Farmers
+          {t("Share a truck with other farmers going the same way.")}
         </p>
 
-        <p className="text-yellow-300 text-sm mt-2">
-          Simulation mode — fictional farmers and assumed
-          prices, freight and demand.
+        <p role="status" className="text-yellow-300 text-sm mt-2">
+          {t("Example only — no live truck listings are connected. Pool estimates use sample farmers and assumed costs; they do not confirm pickup locations or actual truck availability.")}
         </p>
       </div>
 
       <GlassCard>
         <h2 className="text-xl font-bold mb-5">
-          Enter Harvest Details
+          {t("Find a Shared Truck")}
         </h2>
 
-        <div className="grid md:grid-cols-3 gap-4">
-          <label className="flex flex-col gap-2">
-            Crop
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+          <label className="flex flex-col gap-2 text-lg font-medium">
+            {t("Crop")}
 
             <select
+              aria-label={t("Crop")}
+              className="w-full rounded-xl border border-[#405436] bg-[#20331A] px-4 py-3 text-lg text-white"
               value={input.crop}
               onChange={(e) =>
                 update("crop", e.target.value)
               }
             >
-              <option>Tomato</option>
-              <option>Onion</option>
-              <option>Potato</option>
+              <option value="Tomato">{t("Tomato")}</option>
+              <option value="Onion">{t("Onion")}</option>
+              <option value="Potato">{t("Potato")}</option>
             </select>
           </label>
 
-          <label className="flex flex-col gap-2">
-            Destination
+          <label className="flex flex-col gap-2 text-lg font-medium">
+            {t("Source")}
+
+            <input
+              aria-label={t("Source")}
+              className="w-full rounded-xl border border-[#405436] bg-[#20331A] px-4 py-3 text-lg text-white placeholder:text-[#A7B99B]"
+              type="text"
+              placeholder={t("Pickup village, town, or market")}
+              value={source}
+              onChange={(e) => updateSource(e.target.value)}
+            />
+          </label>
+
+          <label className="flex flex-col gap-2 text-lg font-medium">
+            {t("Destination")}
 
             <select
+              aria-label={t("Destination")}
+              className="w-full rounded-xl border border-[#405436] bg-[#20331A] px-4 py-3 text-lg text-white"
               value={input.destination}
               onChange={(e) =>
                 update("destination", e.target.value)
@@ -178,71 +193,103 @@ export default function TruckPool() {
             </select>
           </label>
 
-          <label className="flex flex-col gap-2">
-            Transport corridor
+          <label className="flex flex-col gap-2 text-lg font-medium">
+            {t("Your Quantity (quintals)")}
 
-            <select
-              value={input.corridor}
-              onChange={(e) =>
-                update("corridor", e.target.value)
+            <input
+              aria-label={t("Your Quantity (quintals)")}
+              className="w-full rounded-xl border border-[#405436] bg-[#20331A] px-4 py-3 text-lg text-white"
+              type="number"
+              min="0"
+              max={input.capacity}
+              step="0.1"
+              value={
+                Number.isNaN(input.quantity)
+                  ? ""
+                  : input.quantity
               }
-            >
-              <option>NH48</option>
-              <option>NH52</option>
-            </select>
+              onChange={(e) =>
+                update("quantity", e.target.valueAsNumber)
+              }
+            />
           </label>
 
-          {numericFields.map((field) => (
-            <label
-              key={field.key}
-              className="flex flex-col gap-2"
-            >
-              {field.label}
+          <label className="flex flex-col gap-2 text-lg font-medium">
+            {t("Total Truck Capacity (quintals)")}
 
-              <input
-                type="number"
-                min="0"
-                value={
-                  Number.isNaN(input[field.key])
-                    ? ""
-                    : input[field.key]
-                }
-                onChange={(e) =>
-                  update(
-                    field.key,
-                    e.target.valueAsNumber
-                  )
-                }
-              />
-            </label>
-          ))}
+            <input
+              aria-label={t("Total Truck Capacity (quintals)")}
+              className="w-full rounded-xl border border-[#405436] bg-[#20331A] px-4 py-3 text-lg text-white"
+              type="number"
+              min="1"
+              step="0.1"
+              value={
+                Number.isNaN(input.capacity)
+                  ? ""
+                  : input.capacity
+              }
+              onChange={(e) =>
+                update("capacity", e.target.valueAsNumber)
+              }
+            />
+          </label>
+
+          <label className="flex flex-col gap-2 text-lg font-medium">
+            {t("Remaining Capacity")}
+
+            <input
+              aria-label={t("Remaining Capacity")}
+              className="w-full rounded-xl border border-[#405436] bg-black/30 px-4 py-3 text-lg text-lime-300"
+              type="text"
+              readOnly
+              value={
+                pending
+                  ? t("Search to update")
+                  : `${remainingCapacity.toLocaleString(getActiveLocale())} ${
+                      t(remainingCapacity === 1 ? "quintal" : "quintals")
+                    }`
+              }
+            />
+            <span className="text-sm font-normal text-[#A7B99B]">
+              {t("Based on the last pool calculation.")}
+            </span>
+          </label>
         </div>
 
         <div className="flex flex-wrap gap-3 mt-6">
           <button
-            className="primary-button"
+            type="button"
+            className="primary-button px-6 py-3 text-lg disabled:opacity-50"
             onClick={calculate}
+            disabled={
+              !Number.isFinite(input.quantity) ||
+              input.quantity <= 0 ||
+              !Number.isFinite(input.capacity) ||
+              input.capacity <= 0 ||
+              input.quantity > input.capacity ||
+              !source.trim()
+            }
           >
-            Find Best Truck Pool
-          </button>
-
-          <button
-            className="secondary-button"
-            onClick={reset}
-          >
-            Reset
+            {t("Find Available Trucks")}
           </button>
         </div>
 
+        {Number.isFinite(input.quantity) &&
+          input.quantity > input.capacity && (
+            <p role="alert" className="text-red-300 mt-4">
+              {t("Your quantity cannot be greater than the total truck capacity.")}
+            </p>
+          )}
+
         {error && (
           <p role="alert" className="text-red-300 mt-4">
-            {error}
+            {t(error)}
           </p>
         )}
 
         {pending && (
           <p className="text-yellow-300 mt-4">
-            Inputs changed. Calculate again to update results.
+            {t("Inputs changed. Search again to update the sample estimate.")}
           </p>
         )}
       </GlassCard>
@@ -252,7 +299,7 @@ export default function TruckPool() {
           <Users color="#A3E635" />
 
           <p className="text-[#A7B99B] mt-3">
-            Matched Farmers
+            {t("Farmers in example pool")}
           </p>
 
           <h2 className="text-3xl font-bold">
@@ -266,7 +313,7 @@ export default function TruckPool() {
           <Truck color="#A3E635" />
 
           <p className="text-[#A7B99B] mt-3">
-            Combined Load
+            {t("Total Crop in Truck")}
           </p>
 
           <h2 className="text-3xl font-bold">
@@ -278,14 +325,14 @@ export default function TruckPool() {
           <TrendingUp color="#A3E635" />
 
           <p className="text-[#A7B99B] mt-3">
-            Freight Savings
+            {t("Estimated Transport Savings")}
           </p>
 
           <h2 className="text-3xl font-bold text-[#A3E635]">
             {result.poolAvailable &&
             result.savingsPercent !== null
               ? `${result.savingsPercent.toFixed(1)}%`
-              : "N/A"}
+              : t("N/A")}
           </h2>
         </GlassCard>
 
@@ -293,20 +340,20 @@ export default function TruckPool() {
           <TrendingUp color="#A3E635" />
 
           <p className="text-[#A7B99B] mt-3">
-            Revenue Gain vs Solo
+            {t("Estimated Extra Money vs Own Truck")}
           </p>
 
           <h2 className="text-2xl font-bold text-[#A3E635]">
             {result.poolAvailable
               ? money(result.pooledNet - result.soloNet)
-              : "N/A"}
+              : t("N/A")}
           </h2>
         </GlassCard>
       </div>
 
       <GlassCard>
         <h2 className="text-xl font-bold mb-4">
-          Truck Capacity Utilization
+          {t("Truck Space Used")}
         </h2>
 
         <div className="flex justify-between mb-2">
@@ -334,31 +381,35 @@ export default function TruckPool() {
 
       <GlassCard>
         <h2 className="text-xl font-bold mb-4">
-          Compatible Farmers
+          {t("Example Shared Load")}
         </h2>
+
+        <p className="text-sm text-yellow-300 mb-4">
+          {t("These are sample farmers, not live truck listings. This page cannot verify availability or book a real truck.")}
+        </p>
 
         {!result.poolAvailable ? (
           <p className="text-yellow-300">
-            No compatible farmer pool is available.
+            {t("No example pool matches these crop and destination settings. Live truck availability cannot be checked.")}
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
                 <tr className="border-b border-white/20">
-                  <th className="p-3">Farmer</th>
-                  <th className="p-3">Location</th>
-                  <th className="p-3">Crop</th>
-                  <th className="p-3">Quantity</th>
-                  <th className="p-3">Freight Share</th>
+                  <th className="p-3">{t("Farmer")}</th>
+                  <th className="p-3">{t("Location")}</th>
+                  <th className="p-3">{t("Crop")}</th>
+                  <th className="p-3">{t("Quantity (quintals)")}</th>
+                  <th className="p-3">{t("Share of Transport Cost")}</th>
                 </tr>
               </thead>
 
               <tbody>
                 <tr className="border-b border-white/10">
-                  <td className="p-3">You</td>
-                  <td className="p-3">Your pickup</td>
-                  <td className="p-3">{applied.crop}</td>
+                  <td className="p-3">{t("You")}</td>
+                  <td className="p-3">{appliedSource}</td>
+                  <td className="p-3">{t(applied.crop)}</td>
                   <td className="p-3">
                     {applied.quantity} q
                   </td>
@@ -374,7 +425,7 @@ export default function TruckPool() {
                   >
                     <td className="p-3">{farmer.name}</td>
                     <td className="p-3">{farmer.village}</td>
-                    <td className="p-3">{farmer.crop}</td>
+                    <td className="p-3">{t(farmer.crop)}</td>
                     <td className="p-3">
                       {farmer.quantity} q
                     </td>
@@ -391,7 +442,7 @@ export default function TruckPool() {
 
       <GlassCard>
         <h2 className="text-xl font-bold mb-5">
-          Solo vs Pooled Net Selling Revenue
+          {t("Estimated Money After Transport")}
         </h2>
 
         <div className="h-72">
@@ -449,31 +500,30 @@ export default function TruckPool() {
 
       <GlassCard>
         <h2 className="text-xl font-bold text-[#A3E635]">
-          Smart Farmer Recommendation
+          {t("Example Suggestion")}
         </h2>
 
         {result.marketUnlocked ? (
           <p className="mt-4">
-            Market Unlocked! Cooperative transportation
-            makes {applied.destination} more profitable
-            than both local selling and solo transportation.
+            {t("In this example, sharing a truck may make sending your crop to {destination} more worthwhile.", {
+              destination: t(applied.destination),
+            })}
           </p>
         ) : result.poolRecommended ? (
           <p className="mt-4">
-            Shared transportation provides the highest
-            estimated net selling revenue.
+            {t("Sharing a truck may leave you with more money after transport in this example.")}
           </p>
         ) : (
           <p className="mt-4">
             {result.localNet >= result.soloNet
-              ? "Local selling is currently recommended."
-              : "Solo transportation is currently recommended."}
+              ? t("Selling nearby may be better in this example.")
+              : t("Using your own truck may be better in this example.")}
           </p>
         )}
 
         {result.poolAvailable && (
           <p className="mt-3 text-[#A7B99B]">
-            Shared freight per quintal:{" "}
+            {t("Shared transport cost per quintal")}:{" "}
             {money(result.freightPerQuintal)}
           </p>
         )}
@@ -489,21 +539,18 @@ export default function TruckPool() {
           onClick={() => setConfirmed(true)}
         >
           {confirmed
-            ? "Simulation Confirmed"
-            : "Confirm Virtual Pool"}
+            ? t("Example Pool Confirmed")
+            : t("Confirm Virtual Pool")}
         </button>
 
         {confirmed && (
           <p role="status" className="text-[#A3E635] mt-4">
-            Virtual pool confirmed successfully.
-            No actual truck has been booked.
+            {t("Example pool confirmed. No actual truck has been booked.")}
           </p>
         )}
 
         <p className="text-xs text-[#A7B99B] mt-5">
-          Net selling revenue excludes production costs,
-          spoilage and other selling expenses.
-          All logistics inputs are simulation assumptions.
+          {t("These examples do not include growing costs, spoilage, or other selling costs. All transport figures are assumptions.")}
         </p>
       </GlassCard>
     </div>

@@ -17,11 +17,12 @@ import {
   XAxis,
   YAxis,
   Tooltip,
-  Legend,
 } from "recharts";
 
 import GlassCard from "../components/common/GlassCard";
 import StatCard from "../components/common/StatCard";
+import { useLanguage } from "../i18n/useLanguage";
+import { getActiveLocale } from "../i18n/translations";
 import {
   getHistoricalMandi,
   getLiveMandi,
@@ -34,13 +35,58 @@ import type {
 function formatMandiValue(value: number | string | null) {
   const numericValue = Number(value);
   return Number.isFinite(numericValue)
-    ? numericValue.toLocaleString("en-IN", {
+    ? numericValue.toLocaleString(getActiveLocale(), {
         maximumFractionDigits: 2,
       })
     : "No records found";
 }
 
+function parseReportDate(value: string) {
+  const text = value.trim();
+  const isoDate = /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/.exec(text);
+  const dayFirstDate = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(text);
+
+  let year: number;
+  let month: number;
+  let day: number;
+
+  if (isoDate) {
+    year = Number(isoDate[1]);
+    month = Number(isoDate[2]);
+    day = Number(isoDate[3]);
+  } else if (dayFirstDate) {
+    day = Number(dayFirstDate[1]);
+    month = Number(dayFirstDate[2]);
+    year = Number(dayFirstDate[3]);
+  } else {
+    return null;
+  }
+
+  const parsedDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsedDate.getUTCFullYear() !== year ||
+    parsedDate.getUTCMonth() !== month - 1 ||
+    parsedDate.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return `${year.toString().padStart(4, "0")}-${month
+    .toString()
+    .padStart(2, "0")}-${day.toString().padStart(2, "0")}`;
+}
+
+function formatReportDate(value: string) {
+  const parsed = parseReportDate(value);
+  if (!parsed) return value;
+  return new Date(`${parsed}T00:00:00Z`).toLocaleDateString(
+    getActiveLocale(),
+    { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }
+  );
+}
+
 export default function Dashboard() {
+  const { t } = useLanguage();
   const [crop, setCrop] = useState("Tomato");
 
   // Live mandi API state
@@ -172,6 +218,83 @@ export default function Dashboard() {
       price: daily.total / daily.count,
     }));
 
+  const monthlyPriceTotals = new Map<
+    string,
+    { year: number; month: number; total: number; count: number }
+  >();
+
+  historyRecords.forEach((record) => {
+    const reportDate = parseReportDate(record.report_date);
+    const price = Number(record.modal_price);
+    const minimum =
+      record.min_price === null || record.min_price === ""
+        ? null
+        : Number(record.min_price);
+    const maximum =
+      record.max_price === null || record.max_price === ""
+        ? null
+        : Number(record.max_price);
+
+    if (
+      record.crop.trim() !== crop ||
+      reportDate === null ||
+      !Number.isFinite(price) ||
+      price <= 0 ||
+      (minimum !== null &&
+        Number.isFinite(minimum) &&
+        price < minimum) ||
+      (maximum !== null &&
+        Number.isFinite(maximum) &&
+        price > maximum)
+    ) {
+      return;
+    }
+
+    const year = Number(reportDate.slice(0, 4));
+    const month = Number(reportDate.slice(5, 7));
+    const monthKey = reportDate.slice(0, 7);
+    const monthly = monthlyPriceTotals.get(monthKey) ?? {
+      year,
+      month,
+      total: 0,
+      count: 0,
+    };
+    monthly.total += price;
+    monthly.count += 1;
+    monthlyPriceTotals.set(monthKey, monthly);
+  });
+
+  const availableYears = Array.from(
+    new Set(
+      Array.from(monthlyPriceTotals.values(), (monthly) => monthly.year)
+    )
+  )
+    .sort((left, right) => left - right)
+    .slice(-3);
+  const selectedYears = new Set(availableYears);
+  const monthlyPrices = Array.from(monthlyPriceTotals.values())
+    .filter((monthly) => selectedYears.has(monthly.year))
+    .sort(
+      (left, right) =>
+        left.year - right.year || left.month - right.month
+    )
+    .map((monthly) => {
+      const monthDate = new Date(
+        Date.UTC(monthly.year, monthly.month - 1, 1)
+      );
+      return {
+        month: `${monthly.year}-${String(monthly.month).padStart(2, "0")}`,
+        monthLabel: monthDate.toLocaleDateString(getActiveLocale(), {
+          month: "short",
+          year: "numeric",
+          timeZone: "UTC",
+        }),
+        averagePrice: Number(
+          (monthly.total / monthly.count).toFixed(2)
+        ),
+      };
+    });
+
   const currentModalPrice =
     selectedCropRecords.length > 0
       ? selectedCropRecords.reduce(
@@ -220,28 +343,28 @@ export default function Dashboard() {
 
         <div>
           <p className="text-[#A3E635] text-sm">
-            AGRICULTURAL INTELLIGENCE PLATFORM
+            {t("AGRICULTURAL INTELLIGENCE PLATFORM")}
           </p>
 
           <h1 className="text-3xl md:text-4xl font-bold mt-2">
-            Home
+            {t("Home")}
           </h1>
 
           <p className="text-[#D9F99D] mt-2">
-            Predict. Prevent. Optimize.
+            {t("Predict. Prevent. Optimize.")}
           </p>
 
         </div>
 
         <select
-          aria-label="Select crop"
+          aria-label={t("Select crop")}
           value={crop}
           onChange={(e) => setCrop(e.target.value)}
           className="rounded-lg p-2 bg-[#20331A] border border-[#405436]"
         >
-          <option value="Tomato">Tomato</option>
-          <option value="Onion">Onion</option>
-          <option value="Potato">Potato</option>
+          <option value="Tomato">{t("Tomato")}</option>
+          <option value="Onion">{t("Onion")}</option>
+          <option value="Potato">{t("Potato")}</option>
         </select>
 
       </section>
@@ -253,17 +376,20 @@ export default function Dashboard() {
 
           <div>
             <h2 className="text-xl font-semibold">
-              Live Market Prices
+              {t("Live Market Prices")}
             </h2>
 
             <p className="text-sm text-[#A7B99B] mt-1">
-              Latest available government mandi price reports
+              {t("Latest available government mandi price reports")}
             </p>
 
             {liveData?.last_refresh_time && (
               <p className="text-xs text-[#A7B99B] mt-2">
-                Last fetched:{" "}
-                {new Date(liveData.last_refresh_time).toLocaleString("en-IN")}
+                {t("Last fetched: {date}", {
+                  date: new Date(liveData.last_refresh_time).toLocaleString(
+                    getActiveLocale()
+                  ),
+                })}
               </p>
             )}
           </div>
@@ -273,26 +399,26 @@ export default function Dashboard() {
             disabled={loading}
             className="primary-button disabled:opacity-50"
           >
-            {loading ? "Loading..." : "Update Prices"}
+            {loading ? t("Loading...") : t("Update Prices")}
           </button>
 
         </div>
 
         {liveError && (
           <p className="text-red-400 mb-4">
-            {liveError}
+            {t(liveError)}
           </p>
         )}
 
         {loading && !liveData && (
           <p className="text-[#A7B99B]">
-            Fetching mandi prices...
+            {t("Fetching mandi prices...")}
           </p>
         )}
 
         {liveData && selectedCropRecords.length === 0 && (
           <p className="text-[#A7B99B]">
-            No records found for {crop}.
+            {t("No records found for {crop}.", { crop: t(crop) })}
           </p>
         )}
 
@@ -317,7 +443,7 @@ export default function Dashboard() {
                       : "bg-amber-900/50 text-amber-300"
                   }`}
                 >
-                  {record.fresh ? "Recent Price" : "Old Price"}
+                  {record.fresh ? t("Recent Price") : t("Old Price")}
                 </span>
 
               </div>
@@ -327,35 +453,35 @@ export default function Dashboard() {
               </p>
 
               <p className="text-2xl font-bold text-[#A3E635] mt-4">
-                ₹{formatMandiValue(record.modal_price)}
+                ₹{t(formatMandiValue(record.modal_price))}
 
                 <span className="text-xs text-[#A7B99B]">
-                  {" "} / quintal
+                  {" "}{t("/ quintal")}
                 </span>
               </p>
 
               <div className="grid grid-cols-2 gap-2 mt-4 text-sm">
 
                 <p>
-                  Lowest Price
+                  {t("Lowest Price")}
                   <br />
-                  ₹{formatMandiValue(record.min_price)}
+                  ₹{t(formatMandiValue(record.min_price))}
                 </p>
 
                 <p>
-                  Highest Price
+                  {t("Highest Price")}
                   <br />
-                  ₹{formatMandiValue(record.max_price)}
+                  ₹{t(formatMandiValue(record.max_price))}
                 </p>
 
               </div>
 
               <p className="text-xs text-[#A7B99B] mt-4">
-                Market report date: {record.report_date}
+                {t("Market report date: {date}", { date: formatReportDate(record.report_date) })}
               </p>
 
               <p className="text-xs text-[#A7B99B]">
-                Source: {record.source}
+                {t("Source: {source}", { source: record.source })}
               </p>
 
             </div>
@@ -365,9 +491,13 @@ export default function Dashboard() {
 
         {liveData && (
           <p className="text-xs text-[#A7B99B] mt-4">
-            {liveData.available_combinations} available combinations
+            {t("{count} available combinations", {
+              count: liveData.available_combinations,
+            })}
             {" · "}
-            {liveData.fresh_combinations} fresh combinations
+            {t("{count} fresh combinations", {
+              count: liveData.fresh_combinations,
+            })}
           </p>
         )}
 
@@ -377,99 +507,125 @@ export default function Dashboard() {
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
 
         <StatCard
-          title="Common Selling Price"
+          title={t("Common Selling Price")}
           value={
             currentModalPrice === null
-              ? "No records found"
-              : `₹${currentModalPrice.toLocaleString("en-IN", {
+              ? t("No records found")
+              : `₹${currentModalPrice.toLocaleString(getActiveLocale(), {
                   maximumFractionDigits: 2,
                 })}/q`
           }
-          subtitle="Average latest reported common selling price"
+          subtitle={t("Average latest reported common selling price")}
           icon={IndianRupee}
         />
 
         <StatCard
-          title="Price Trend"
+          title={t("Price Trend")}
           value={
             priceTrend === null
-              ? "No historical data available"
+              ? t("No historical data available")
               : `${priceTrend >= 0 ? "+" : ""}${priceTrend.toFixed(2)}%`
           }
-          subtitle="Change across available historical dates"
+          subtitle={t("Change across available historical dates")}
           icon={TrendingDown}
           color="#F87171"
         />
 
         <StatCard
-          title="Recorded Arrivals"
+          title={t("Recorded Arrivals")}
           value={
             recordedArrivals === null
-              ? "No records found"
-              : `${recordedArrivals.toLocaleString("en-IN")} q`
+              ? t("No records found")
+              : `${recordedArrivals.toLocaleString(getActiveLocale())} q`
           }
-          subtitle="From latest available market reports"
+          subtitle={t("From latest available market reports")}
           icon={Package}
           color="#FBBF24"
         />
 
         <StatCard
-          title="Highest Market Price"
-          value={highestPriceRecord?.market ?? "No records found"}
+          title={t("Highest Market Price")}
+          value={highestPriceRecord?.market ?? t("No records found")}
           subtitle={
             highestPriceRecord
-              ? `₹${formatMandiValue(highestPriceRecord.modal_price)}/q`
-              : "From latest available market reports"
+              ? `₹${t(formatMandiValue(highestPriceRecord.modal_price))}/q`
+              : t("From latest available market reports")
           }
           icon={MapPin}
         />
 
       </section>
 
-      {/* EXISTING FORECAST AND MARKET ALERTS */}
-      <section className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-
-        <GlassCard className="xl:col-span-2">
+      {/* CROP PRICE HISTORY */}
+      <GlassCard>
 
           <h2 className="text-xl font-semibold">
-            {crop} Historical Prices
+            {t("Crop Price History")}
           </h2>
 
           <p className="text-sm text-[#A7B99B] mb-5">
-            Average reported common selling price across available markets
+            {t("Monthly average reported modal price for {crop}", {
+              crop: t(crop),
+            })}
+            {availableYears.length > 0 &&
+              ` · ${t("Years")}: ${availableYears.join(", ")}`}
           </p>
 
           {historyError ? (
-            <p className="text-red-400">{historyError}</p>
-          ) : historyLoading ? (
-            <p className="text-[#A7B99B] py-12 text-center">
-              Loading historical data...
+            <p role="alert" className="text-red-400 py-12 text-center">
+              {t("Unable to load historical prices. Please try again.")}
             </p>
-          ) : prices.length === 0 ? (
+          ) : historyLoading ? (
+            <p role="status" className="text-[#A7B99B] py-12 text-center">
+              {t("Loading historical prices...")}
+            </p>
+          ) : monthlyPrices.length === 0 ? (
             <p className="text-[#A7B99B] py-12 text-center">
-              No historical data available.
+              {t("No historical price records found for this crop. Please select another crop.")}
             </p>
           ) : (
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={prices}>
-
+            <ResponsiveContainer width="100%" height={340}>
+              <LineChart
+                data={monthlyPrices}
+                margin={{ top: 12, right: 24, bottom: 32, left: 18 }}
+              >
                 <CartesianGrid
                   strokeDasharray="3 3"
                   stroke="#405436"
                 />
-
                 <XAxis
-                  dataKey="date"
+                  dataKey="monthLabel"
                   stroke="#A7B99B"
-                  tickFormatter={(value: string) => value.slice(5)}
+                  interval="preserveStartEnd"
+                  minTickGap={18}
+                  angle={-30}
+                  textAnchor="end"
+                  height={64}
+                  label={{
+                    value: t("Month and Year"),
+                    position: "insideBottom",
+                    offset: -28,
+                    fill: "#A7B99B",
+                  }}
                 />
-
                 <YAxis
                   stroke="#A7B99B"
-                  unit=" ₹"
+                  width={76}
+                  label={{
+                    value: t("Price (₹/quintal)"),
+                    angle: -90,
+                    position: "insideLeft",
+                    fill: "#A7B99B",
+                  }}
                 />
-
                 <Tooltip
+                  labelFormatter={(value) => String(value)}
+                  formatter={(value) => [
+                    `₹${Number(value).toLocaleString(getActiveLocale(), {
+                      maximumFractionDigits: 2,
+                    })}/q`,
+                    t("Monthly average modal price"),
+                  ]}
                   contentStyle={{
                     background: "#20331A",
                     border: "1px solid #405436",
@@ -477,17 +633,15 @@ export default function Dashboard() {
                     color: "#F5F7EF",
                   }}
                 />
-
-                <Legend />
-
                 <Line
                   type="linear"
-                  dataKey="price"
-                  name="Historical average common selling price"
+                  dataKey="averagePrice"
+                  name={t("Monthly average modal price")}
                   stroke="#A3E635"
                   strokeWidth={3}
+                  dot={{ fill: "#A3E635", r: 4 }}
+                  activeDot={{ r: 7 }}
                 />
-
               </LineChart>
             </ResponsiveContainer>
           )}
@@ -496,83 +650,52 @@ export default function Dashboard() {
             to="/forecast"
             className="secondary-button inline-flex items-center gap-2 mt-4"
           >
-            Future Prices <ArrowRight size={16} />
+            {t("Future Prices")} <ArrowRight size={16} />
           </Link>
 
-        </GlassCard>
+      </GlassCard>
 
-        <GlassCard>
+      {/* LATEST MARKET REPORTS */}
+      <GlassCard>
 
-          <h2 className="text-xl font-semibold mb-4">
-            Latest Market Reports
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+          <h2 className="text-xl font-semibold">
+            {t("Latest Market Reports")}
           </h2>
+          <Link
+            to="/markets"
+            className="secondary-button inline-block"
+          >
+            {t("Market Prices")}
+          </Link>
+        </div>
 
-          <div className="space-y-4">
-
-            {selectedCropRecords.length === 0 ? (
-              <p className="text-[#A7B99B]">
-                No records found.
-              </p>
-            ) : selectedCropRecords.map((record) => (
+        {selectedCropRecords.length === 0 ? (
+          <p className="text-[#A7B99B]">
+            {t("No records found.")}
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            {selectedCropRecords.map((record) => (
               <div
                 key={`${record.market}-${record.report_date}`}
-                className="bg-black/20 rounded-xl p-4"
+                className="bg-black/20 rounded-xl p-4 border border-[#405436]"
               >
-
                 <h3 className="font-semibold">
                   {record.market}
                 </h3>
 
                 <p className="text-xl font-bold mt-1 text-lime-300">
-                  ₹{formatMandiValue(record.modal_price)}/q
+                  ₹{t(formatMandiValue(record.modal_price))}/q
                 </p>
 
                 <p className="text-sm text-[#A7B99B]">
-                  Report date: {record.report_date}
+                  {t("Report date: {date}", { date: formatReportDate(record.report_date) })}
                 </p>
-
               </div>
             ))}
-
           </div>
-
-          <Link
-            to="/markets"
-            className="secondary-button inline-block mt-4"
-          >
-            Market Prices
-          </Link>
-
-        </GlassCard>
-
-      </section>
-
-      {/* QUICK ACTIONS */}
-      <GlassCard>
-
-        <h2 className="text-xl font-semibold mb-4">
-          Quick Actions
-        </h2>
-
-        <div className="flex flex-wrap gap-3">
-
-          <Link to="/simulation" className="primary-button">
-            Market Simulator
-          </Link>
-
-          <Link to="/advisor" className="secondary-button">
-            Find Best Market
-          </Link>
-
-          <Link to="/redistribution" className="secondary-button">
-            Crop Transport
-          </Link>
-
-          <Link to="/data" className="secondary-button">
-            Upload Dataset
-          </Link>
-
-        </div>
+        )}
 
       </GlassCard>
 

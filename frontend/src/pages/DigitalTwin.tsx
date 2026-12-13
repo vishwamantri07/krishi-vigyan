@@ -18,6 +18,8 @@ import {
 
 import GlassCard from "../components/common/GlassCard";
 import StatCard from "../components/common/StatCard";
+import { useLanguage } from "../i18n/useLanguage";
+import { getActiveLocale } from "../i18n/translations";
 import { getHistoricalMandi } from "../services/api";
 import type { HistoricalMandiRecord } from "../services/api";
 
@@ -119,12 +121,26 @@ function calculateDailyVolatility(prices: DailyPrice[]) {
 }
 
 function formatPrice(value: number) {
-  return `₹${value.toLocaleString("en-IN", {
+  return `₹${value.toLocaleString(getActiveLocale(), {
     maximumFractionDigits: 2,
   })}`;
 }
 
+function formatDate(value: string) {
+  if (value === "Simulated scenario") return value;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(parsed.getTime())
+    ? value
+    : parsed.toLocaleDateString(getActiveLocale(), {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+}
+
 export default function DigitalTwin() {
+  const { t } = useLanguage();
   const [records, setRecords] = useState<HistoricalMandiRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -215,18 +231,18 @@ export default function DigitalTwin() {
         <div>
           <div className="flex items-center gap-3">
             <Sprout size={32} color="#A3E635" />
-            <h1 className="text-3xl font-bold">Market Simulator</h1>
+            <h1 className="text-3xl font-bold">{t("Market Simulator")}</h1>
           </div>
           <p className="text-[#A7B99B] mt-2">
-            Explore observed prices and clearly labeled what-if scenarios.
+            {t("Explore observed prices and clearly labeled what-if scenarios.")}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-3">
           <label className="text-sm text-[#A7B99B]">
-            Commodity
+            {t("Commodity")}
             <select
-              aria-label="Select commodity"
+              aria-label={t("Select commodity")}
               value={selectedCommodity}
               onChange={(event) => setCommodity(event.target.value)}
               disabled={availableCommodities.length === 0}
@@ -234,16 +250,16 @@ export default function DigitalTwin() {
             >
               {availableCommodities.map((item) => (
                 <option key={item} value={item}>
-                  {item}
+                  {t(item)}
                 </option>
               ))}
             </select>
           </label>
 
           <label className="text-sm text-[#A7B99B]">
-            Market
+            {t("Market")}
             <select
-              aria-label="Select market"
+              aria-label={t("Select market")}
               value={selectedMarket ?? ""}
               onChange={(event) =>
                 setMarket(event.target.value as MarketRegion)
@@ -253,7 +269,7 @@ export default function DigitalTwin() {
             >
               {availableMarkets.map((item) => (
                 <option key={item} value={item}>
-                  {item}
+                  {t(item)}
                 </option>
               ))}
             </select>
@@ -263,26 +279,26 @@ export default function DigitalTwin() {
 
       {loading ? (
         <GlassCard>
-          <p className="text-[#A7B99B]">Loading SQLite mandi history...</p>
+          <p className="text-[#A7B99B]">{t("Loading SQLite mandi history...")}</p>
         </GlassCard>
       ) : error ? (
         <GlassCard>
           <p role="alert" className="text-red-400">
-            {error}
+            {t(error)}
           </p>
           <button
             className="secondary-button mt-4 inline-flex items-center gap-2"
             onClick={() => window.location.reload()}
           >
             <RefreshCw size={16} />
-            Retry
+            {t("Retry")}
           </button>
         </GlassCard>
       ) : !selectedCommodity || !selectedMarket || !lastObservation ? (
         <GlassCard>
-          <h2 className="text-xl font-semibold">No historical data available</h2>
+          <h2 className="text-xl font-semibold">{t("No historical data available")}</h2>
           <p className="text-[#A7B99B] mt-2">
-            No valid mandi price observations are stored for this selection.
+            {t("No valid mandi price observations are stored for this selection.")}
           </p>
         </GlassCard>
       ) : (
@@ -290,17 +306,17 @@ export default function DigitalTwin() {
           <GlassCard>
             <div className="flex flex-wrap justify-between gap-3">
               <div>
-                <p className="text-sm text-[#A7B99B]">Historical data source</p>
+                <p className="text-sm text-[#A7B99B]">{t("Historical data source")}</p>
                 <p className="font-semibold mt-1">
-                  SQLite mandi_prices · {selectedCommodity} · {selectedMarket}
+                  SQLite mandi_prices · {t(selectedCommodity)} · {t(selectedMarket)}
                 </p>
               </div>
               <div>
                 <p className="text-sm text-[#A7B99B]">
-                  Historical observations
+                  {t("Historical observations")}
                 </p>
                 <p className="font-semibold mt-1">
-                  {historicalPrices.length} reporting dates
+                  {t("{count} reporting dates", { count: historicalPrices.length })}
                 </p>
               </div>
             </div>
@@ -308,37 +324,37 @@ export default function DigitalTwin() {
 
           <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <StatCard
-              title="Last Observed Price"
+              title={t("Last Observed Price")}
               value={`${formatPrice(lastObservation.price)}/q`}
-              subtitle={`Actual record · ${lastObservation.date}`}
+              subtitle={t("Actual record · {date}", { date: formatDate(lastObservation.date) })}
               icon={IndianRupee}
             />
             <StatCard
-              title="Historical Price Volatility"
+              title={t("Historical Price Volatility")}
               value={
                 historicalVolatility === null
-                  ? "Insufficient history"
+                  ? t("Insufficient history")
                   : `${historicalVolatility.toFixed(2)}%`
               }
-              subtitle="Return variability across observations"
+              subtitle={t("Return variability across observations")}
               icon={Activity}
               color="#60A5FA"
             />
             <StatCard
-              title="Simulated Scenario Price"
+              title={t("Simulated Scenario Price")}
               value={`${formatPrice(simulatedPrice!)}/q`}
-              subtitle={`Assumed price shock: ${priceShock >= 0 ? "+" : ""}${priceShock}%`}
+              subtitle={t("Assumed price shock: {change}%", { change: `${priceShock >= 0 ? "+" : ""}${priceShock}` })}
               icon={Sprout}
               color="#FBBF24"
             />
             <StatCard
-              title="Recorded Arrival Data"
+              title={t("Recorded Arrival Data")}
               value={
                 arrivalRecords.length > 0
-                  ? `${arrivalRecords.length} records`
-                  : "No records found"
+                  ? t("{count} records", { count: arrivalRecords.length })
+                  : t("No records found")
               }
-              subtitle="Stored arrival quantities only"
+              subtitle={t("Stored arrival quantities only")}
               icon={Activity}
             />
           </section>
@@ -346,11 +362,10 @@ export default function DigitalTwin() {
           <section className="grid grid-cols-1 xl:grid-cols-3 gap-5">
             <GlassCard className="xl:col-span-2">
               <h2 className="text-xl font-semibold">
-                Historical Prices & Scenario
+                {t("Historical Prices & Scenario")}
               </h2>
               <p className="text-sm text-[#A7B99B] mt-2 mb-5">
-                Historical line uses stored common selling prices. The separate scenario
-                point is simulated, not an observed or forecast price.
+                {t("Historical line uses stored common selling prices. The separate scenario point is simulated, not an observed or forecast price.")}
               </p>
 
               <ResponsiveContainer width="100%" height={340}>
@@ -363,7 +378,7 @@ export default function DigitalTwin() {
                     dataKey="date"
                     stroke="#A7B99B"
                     tickFormatter={(value: string) =>
-                      value === "Simulated scenario" ? "Scenario" : value.slice(2)
+                      value === "Simulated scenario" ? t("Scenario") : value.slice(2)
                     }
                   />
                   <YAxis
@@ -371,6 +386,7 @@ export default function DigitalTwin() {
                     tickFormatter={(value: number) => `₹${value}`}
                   />
                   <Tooltip
+                    labelFormatter={(value) => formatDate(String(value))}
                     contentStyle={{
                       background: "#20331A",
                       border: "1px solid #405436",
@@ -385,7 +401,7 @@ export default function DigitalTwin() {
                   <Line
                     type="monotone"
                     dataKey="historicalPrice"
-                    name="Historical common selling price (actual)"
+                    name={t("Historical common selling price (actual)")}
                     stroke="#A3E635"
                     strokeWidth={3}
                     dot={false}
@@ -393,7 +409,7 @@ export default function DigitalTwin() {
                   <Line
                     type="linear"
                     dataKey="scenarioPrice"
-                    name="Simulated scenario (assumption)"
+                    name={t("Simulated scenario (assumption)")}
                     stroke="#FBBF24"
                     strokeWidth={2}
                     strokeDasharray="6 4"
@@ -406,16 +422,15 @@ export default function DigitalTwin() {
 
             <div className="space-y-5">
               <GlassCard>
-                <h2 className="text-xl font-semibold">Price Shock Scenario</h2>
+                <h2 className="text-xl font-semibold">{t("Price Shock Scenario")}</h2>
                 <p className="text-sm text-[#A7B99B] mt-2">
-                  Adjust the latest actual common selling price by an assumed percentage.
-                  This is a what-if value, not a market prediction.
+                  {t("Adjust the latest actual common selling price by an assumed percentage. This is a what-if value, not a market prediction.")}
                 </p>
                 <label
                   htmlFor="price-shock"
                   className="flex justify-between mt-6"
                 >
-                  <span>Assumed price change</span>
+                  <span>{t("Assumed price change")}</span>
                   <span className="text-[#A3E635]">
                     {priceShock >= 0 ? "+" : ""}
                     {priceShock}%
@@ -438,18 +453,18 @@ export default function DigitalTwin() {
                   className="secondary-button mt-4 inline-flex items-center gap-2"
                 >
                   <RefreshCw size={16} />
-                  Reset scenario
+                  {t("Reset scenario")}
                 </button>
               </GlassCard>
 
               <GlassCard>
                 <h2 className="text-xl font-semibold">
-                  Supply-Demand Mismatch
+                  {t("Supply-Demand Mismatch")}
                 </h2>
                 <p className="text-sm text-[#A7B99B] mt-3">
                   {arrivalRecords.length > 0
-                    ? "Arrival quantities are available, but demand observations are not stored. A supply-demand mismatch cannot be calculated."
-                    : "Arrival quantities are not available for this selection, and demand observations are not stored. No supply-demand mismatch is generated."}
+                    ? t("Arrival quantities are available, but demand observations are not stored. A supply-demand mismatch cannot be calculated.")
+                    : t("Arrival quantities are not available for this selection, and demand observations are not stored. No supply-demand mismatch is generated.")}
                 </p>
               </GlassCard>
             </div>

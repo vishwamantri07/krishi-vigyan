@@ -1,27 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
+import axios from "axios";
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
   Brain,
-  ChartLine,
-  MapPin,
   RefreshCw,
-  TrendingUp,
 } from "lucide-react";
-import {
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 
 import GlassCard from "../components/common/GlassCard";
-import StatCard from "../components/common/StatCard";
+import { useLanguage } from "../i18n/useLanguage";
+import { getActiveLocale } from "../i18n/translations";
 import {
   getHistoricalMandi,
   getLiveMandi,
@@ -208,13 +197,13 @@ function latestCommonReportDate(observations: DailyPrice[]): string {
 }
 
 function formatPrice(value: number): string {
-  return `₹${value.toLocaleString("en-IN", {
+  return `₹${value.toLocaleString(getActiveLocale(), {
     maximumFractionDigits: 2,
   })}`;
 }
 
 function formatDate(value: string): string {
-  return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-IN", {
+  return new Date(`${value}T00:00:00Z`).toLocaleDateString(getActiveLocale(), {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -241,12 +230,17 @@ function liveRowsAsHistory(liveData: LiveMandiResponse | null) {
 }
 
 function errorMessage(error: unknown): string {
+  if (axios.isAxiosError<{ error?: string }>(error)) {
+    return error.response?.data?.error ?? error.message;
+  }
+
   return error instanceof Error
     ? error.message
     : "The requested data is unavailable.";
 }
 
 export default function FarmerAdvisor() {
+  const { t } = useLanguage();
   const [historyRecords, setHistoryRecords] = useState<
     HistoricalMandiRecord[]
   >([]);
@@ -385,18 +379,16 @@ export default function FarmerAdvisor() {
       left.market.localeCompare(right.market)
   );
 
-  const comparisonPricesByMarket = new Map(
-    comparisonPrices.map((snapshot) => [snapshot.market, snapshot])
-  );
   const topPrice = comparisonPrices[0] ?? null;
   const tiedTopMarkets = topPrice
     ? comparisonPrices.filter((snapshot) => snapshot.price === topPrice.price)
     : [];
-  const nextMarketPrice = comparisonPrices[1] ?? null;
-  const priceDifference =
-    topPrice && nextMarketPrice
-      ? topPrice.price - nextMarketPrice.price
-      : null;
+  const lowestPrice = comparisonPrices.at(-1) ?? null;
+  const tiedLowestMarkets = lowestPrice
+    ? comparisonPrices.filter(
+        (snapshot) => snapshot.price === lowestPrice.price
+      )
+    : [];
 
   const marketOptions = latestPrices.map((snapshot) => snapshot.market);
   const effectiveMarket = marketOptions.includes(selectedMarket)
@@ -407,7 +399,6 @@ export default function FarmerAdvisor() {
     .filter((observation) => observation.market === effectiveMarket)
     .sort((left, right) => left.date.localeCompare(right.date));
   const lastTwoHistory = selectedHistory.slice(-2);
-  const latestSelectedPrice = selectedHistory.at(-1) ?? null;
   const selectedTrend =
     lastTwoHistory.length === 2
       ? {
@@ -525,26 +516,6 @@ export default function FarmerAdvisor() {
       ? forecastState.error
       : "";
 
-  const chartData = [
-    ...selectedHistory.slice(-30).map((observation) => ({
-      date: observation.date,
-      historical: observation.price,
-    })),
-    ...(forecastResult?.predictions.map((prediction) => ({
-      date: prediction.date,
-      predicted: prediction.predicted_price,
-    })) ?? []),
-  ];
-
-  const liveRefreshDate = liveData?.last_refresh_time
-    ? new Date(liveData.last_refresh_time).toLocaleString("en-IN")
-    : "";
-  const dataSources = Array.from(
-    new Set(
-      latestPrices.flatMap((snapshot) => snapshot.sources)
-    )
-  ).sort();
-
   if (historyLoading) {
     return (
       <main className="p-8 text-center">
@@ -560,614 +531,377 @@ export default function FarmerAdvisor() {
     );
   }
 
-  if (historyError && historyRecords.length === 0) {
-    return (
-      <main className="space-y-5">
-        <GlassCard>
-          <h1 className="text-3xl font-bold">
-            Farmer Decision Assistant
-          </h1>
-          <p role="alert" className="text-red-400 mt-4">
-            Unable to retrieve historical price records: {historyError}
-          </p>
-        </GlassCard>
-      </main>
-    );
-  }
-
-  const finalPrediction =
-    forecastResult?.predictions[
-      forecastResult.predictions.length - 1
-    ];
-  const forecastChangePercent =
-    finalPrediction && latestSelectedPrice
-      ? ((finalPrediction.predicted_price - latestSelectedPrice.price) /
-          latestSelectedPrice.price) *
-        100
-      : null;
+  const recentSelectedHistory = selectedHistory.slice(-10).reverse();
+  const notEnoughForecastHistory =
+    /not enough historical data/i.test(forecastError);
 
   return (
     <main className="space-y-6">
-      <section className="flex flex-wrap items-center justify-between gap-4">
+      <header>
         <div>
           <div className="flex items-center gap-3">
             <Brain size={32} color="#A3E635" />
-            <h1 className="text-3xl font-bold">
-              Farmer Decision Assistant
-            </h1>
+            <h1 className="text-3xl font-bold">{t("Farmer Advisor")}</h1>
           </div>
           <p className="text-[#A7B99B] mt-2">
-            Compare recorded crop prices and review data-backed signals.
+            {t("Simple help with crop prices and market choices.")}
           </p>
         </div>
+      </header>
 
-        <label className="block text-[#A7B99B]">
-          Select crop
-          <select
-            value={selectedCrop}
-            onChange={(event) => {
-              setSelectedCrop(event.target.value);
-              setSelectedMarket("");
-            }}
-            disabled={availableCrops.length === 0}
-            className="block w-full mt-2 rounded-xl p-3 bg-[#20331A] border border-lime-400/20 text-white"
-          >
-            {availableCrops.map((crop) => (
-              <option key={crop} value={crop}>
-                {crop}
-              </option>
-            ))}
-          </select>
-        </label>
-      </section>
-
-      {liveError && (
-        <GlassCard>
-          <p className="text-amber-300 text-sm">
-            Current market feed unavailable ({liveError}). Historical SQLite
-            prices remain available and are labeled as historical.
-          </p>
-        </GlassCard>
-      )}
-
-      {historyError && historyRecords.length > 0 && (
-        <GlassCard>
-          <p className="text-amber-300 text-sm">
-            Historical refresh failed ({historyError}); previously loaded
-            data remains visible.
-          </p>
-        </GlassCard>
-      )}
-
-      {availableCrops.length === 0 ? (
-        <GlassCard>
-          <h2 className="text-xl font-semibold">
-            No supported crop price records found
-          </h2>
-          <p className="text-[#A7B99B] mt-3">
-            The history API contains no Tomato, Potato, or Onion price records
-            with valid reporting dates and modal prices.
-          </p>
-        </GlassCard>
-      ) : (
-        <>
-          <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <StatCard
-              title="Markets with recorded prices"
-              value={String(marketOptions.length)}
-              subtitle={selectedCrop}
-              icon={MapPin}
-            />
-            <StatCard
-              title="Highest comparable price"
-              value={topPrice ? `${formatPrice(topPrice.price)}/q` : "Unavailable"}
-              subtitle={
-                topPrice
-                  ? `${comparisonStatus} report · ${formatDate(comparisonDate)}`
-                  : "No same-date prices from two markets"
-              }
-              icon={TrendingUp}
-              color="#A3E635"
-            />
-            <StatCard
-              title="Difference to next market"
-              value={
-                priceDifference === null
-                  ? "Unavailable"
-                  : `${formatPrice(priceDifference)}/q`
-              }
-              subtitle="Price difference only; not profit"
-              icon={ChartLine}
-              color="#60A5FA"
-            />
-            <StatCard
-              title="Significant historical alerts"
-              value={String(marketAlerts.length)}
-              subtitle={`At least ±${SIGNIFICANT_MOVE_PERCENT}% vs prior report`}
-              icon={AlertTriangle}
-              color="#FBBF24"
-            />
-          </section>
-
-          <GlassCard>
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h2 className="text-xl font-semibold">
-                  Market price comparison
-                </h2>
-                <p className="text-sm text-[#A7B99B] mt-2">
-                  The suggestion uses the latest reporting date with valid
-                  {` ${selectedCrop}`} prices in at least two markets. Latest
-                  individual records are also shown for context.
-                </p>
-              </div>
-              <p className="text-xs text-[#A7B99B]">
-                Prices are historical records or fresh reports, not guaranteed
-                sale prices.
-              </p>
-            </div>
-
-            {latestPrices.length === 0 ? (
-              <p className="text-[#A7B99B] mt-5">
-                No valid {selectedCrop} market prices are available.
-              </p>
-            ) : (
-              <div className="overflow-x-auto mt-5">
-                <table className="w-full text-sm text-left">
-                  <thead className="bg-black/20">
-                    <tr>
-                      {[
-                        "Market",
-                        "Latest available price",
-                        "Latest reporting date",
-                        "Latest record status",
-                        "Price on comparable date",
-                        "Source",
-                      ].map((heading) => (
-                        <th
-                          key={heading}
-                          className="p-3 text-[#D9F99D] whitespace-nowrap"
-                        >
-                          {heading}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {latestPrices.map((snapshot, index) => (
-                      <tr
-                        key={snapshot.market}
-                        className="border-b border-white/10"
-                      >
-                        <td className="p-3">
-                          <span className="flex items-center gap-2">
-                            {index === 0 && (
-                              <TrendingUp
-                                size={16}
-                                className="text-lime-300"
-                              />
-                            )}
-                            {snapshot.market}
-                          </span>
-                        </td>
-                        <td className="p-3 text-lime-300">
-                          {formatPrice(snapshot.price)}/quintal
-                        </td>
-                        <td className="p-3">{formatDate(snapshot.date)}</td>
-                        <td className="p-3">{snapshot.status}</td>
-                        <td className="p-3">
-                          {comparisonPricesByMarket.has(snapshot.market)
-                            ? `${formatPrice(
-                                comparisonPricesByMarket.get(snapshot.market)!
-                                  .price
-                              )}/quintal`
-                            : "No report on comparable date"}
-                        </td>
-                        <td className="p-3">
-                          {snapshot.sources.join(", ") ||
-                            "Source not recorded"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {!topPrice && latestPrices.length > 0 && (
-              <p className="text-amber-300 text-sm mt-4">
-                No same-date prices from at least two markets are available.
-                Individual latest records are shown, but a best-market price
-                comparison is not made.
-              </p>
-            )}
-
-            {topPrice && (
-              <div className="mt-5 rounded-xl border border-lime-400/20 bg-lime-400/5 p-4">
-                <h3 className="font-semibold text-lime-200">
-                  Highest price on the latest comparable report date
-                </h3>
-                <p className="text-sm text-[#A7B99B] mt-2">
-                  {tiedTopMarkets.map((snapshot) => snapshot.market).join(", ")}{" "}
-                  recorded {formatPrice(topPrice.price)}/quintal on{" "}
-                  {formatDate(comparisonDate)}.
-                  {priceDifference !== null && nextMarketPrice && (
-                    <>
-                      {" "}The difference to {nextMarketPrice.market} is{" "}
-                      {formatPrice(priceDifference)}/quintal.
-                    </>
-                  )}
-                  {" "}This same-date price comparison is not a profit or
-                  transport-adjusted recommendation.
-                </p>
-              </div>
-            )}
-          </GlassCard>
-
-          <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <GlassCard>
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-xl font-semibold">
-                    Selling advice from recorded data
-                  </h2>
-                  <p className="text-sm text-[#A7B99B] mt-2">
-                    Consider the latest reported price and historical movement;
-                    confirm the price with the market before selling.
-                  </p>
-                </div>
-                <label className="text-sm text-[#A7B99B]">
-                  Market for trend and forecast
-                  <select
-                    value={effectiveMarket}
-                    onChange={(event) => setSelectedMarket(event.target.value)}
-                    className="block w-full mt-2 rounded-xl p-2.5 bg-[#20331A] border border-lime-400/20 text-white"
-                  >
-                    {marketOptions.map((market) => (
-                      <option key={market} value={market}>
-                        {market}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              {topPrice ? (
-                <div className="mt-5 space-y-4 text-sm">
-                  <p>
-                    <strong className="text-lime-200">
-                      Market comparison:
-                    </strong>{" "}
-                    {tiedTopMarkets.map((snapshot) => snapshot.market).join(", ")}{" "}
-                    has the highest comparable recorded price at{" "}
-                    {formatPrice(topPrice.price)}/quintal on{" "}
-                    {formatDate(comparisonDate)}. The difference to the next
-                    market is{" "}
-                    {priceDifference === null
-                      ? "unavailable because only one market has a report on that date."
-                      : `${formatPrice(priceDifference)}/quintal.`}
-                  </p>
-                  {selectedTrend ? (
-                    <p>
-                      <strong className="text-lime-200">
-                        Historical movement at {effectiveMarket}:
-                      </strong>{" "}
-                      {formatPrice(selectedTrend.previous.price)} on{" "}
-                      {formatDate(selectedTrend.previous.date)} to{" "}
-                      {formatPrice(selectedTrend.latest.price)} on{" "}
-                      {formatDate(selectedTrend.latest.date)} (
-                      {selectedTrend.changePercent >= 0 ? "+" : ""}
-                      {selectedTrend.changePercent.toFixed(2)}%). This describes
-                      recorded movement, not a future guarantee.
-                    </p>
-                  ) : (
-                    <p className="text-[#A7B99B]">
-                      At least two historical price dates are needed to
-                      describe a trend for {effectiveMarket || "this market"}.
-                    </p>
-                  )}
-                  <p className="text-xs text-[#A7B99B]">
-                    Price differences exclude transport, handling, spoilage,
-                    and other selling costs. No market is identified as most
-                    profitable.
-                  </p>
-                </div>
-              ) : (
-                <p className="text-[#A7B99B] mt-5">
-                  No market recommendation is available without a valid
-                  recorded price.
-                </p>
-              )}
-            </GlassCard>
-
-            <GlassCard>
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-xl font-semibold">
-                    Price forecast
-                  </h2>
-                  <p className="text-sm text-[#A7B99B] mt-2">
-                    Trained model output is shown only after a valid API
-                    response.
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  {[1, 3, 7].map((days) => (
-                    <button
-                      key={days}
-                      type="button"
-                      aria-pressed={horizon === days}
-                      onClick={() => setHorizon(days)}
-                      className={`rounded-lg px-3 py-2 text-sm ${
-                        horizon === days
-                          ? "bg-lime-400 text-black font-semibold"
-                          : "bg-black/20 border border-white/10"
-                      }`}
-                    >
-                      {days}d
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {forecastIsLoading ? (
-                <p className="text-[#A7B99B] mt-5">
-                  Checking the trained-model forecast for {effectiveMarket}...
-                </p>
-              ) : forecastResult && finalPrediction ? (
-                <div className="mt-5 space-y-3">
-                  <p className="text-xs text-violet-300">
-                    Predicted · {forecastResult.model} ·{" "}
-                    {forecastResult.source}
-                  </p>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left">
-                      <thead className="bg-black/20">
-                        <tr>
-                          <th className="p-3 text-[#D9F99D]">Forecast date</th>
-                          <th className="p-3 text-[#D9F99D]">
-                            Estimated price
-                          </th>
-                          <th className="p-3 text-[#D9F99D]">Type</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {forecastResult.predictions.map((prediction) => (
-                          <tr
-                            key={prediction.date}
-                            className="border-b border-white/10"
-                          >
-                            <td className="p-3">{formatDate(prediction.date)}</td>
-                            <td className="p-3 text-violet-300">
-                              {formatPrice(prediction.predicted_price)}/quintal
-                            </td>
-                            <td className="p-3">Model estimate</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  {forecastChangePercent !== null && latestSelectedPrice && (
-                    <p className="text-sm text-[#A7B99B]">
-                      Last actual price: {formatPrice(latestSelectedPrice.price)}
-                      on {formatDate(latestSelectedPrice.date)}. The final
-                      model estimate is{" "}
-                      {forecastChangePercent >= 0 ? "+" : ""}
-                      {forecastChangePercent.toFixed(2)}% from that record.
-                    </p>
-                  )}
-                  <p className="text-xs text-[#A7B99B]">
-                    These are predicted values, not observed market prices,
-                    guaranteed selling prices, or confidence intervals.
-                  </p>
-                </div>
-              ) : (
-                <p className="text-amber-300 text-sm mt-5">
-                  No forecast shown for {effectiveMarket || "this market"}:{" "}
-                  {forecastError ||
-                    "the model is still being checked or no valid response is available."}
-                </p>
-              )}
-            </GlassCard>
-          </section>
-
-          <GlassCard>
-            <div className="flex items-center gap-3">
-              <AlertTriangle size={22} className="text-amber-300" />
-              <h2 className="text-xl font-semibold">
-                Historical market alerts
-              </h2>
-            </div>
+      <GlassCard>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-semibold">{t("Check Old Crop Prices")}</h2>
             <p className="text-sm text-[#A7B99B] mt-2">
-              Alerts compare each market&apos;s two latest available historical
-              daily averages. A move of at least{" "}
-              {SIGNIFICANT_MOVE_PERCENT}% is flagged; it is not a live alert.
+              {t("See saved prices and how they changed over time.")}
             </p>
+          </div>
+          <div className="grid w-full gap-3 sm:w-auto sm:grid-cols-2">
+            <label className="text-sm text-[#A7B99B]">
+              {t("Crop")}
+              <select
+                value={selectedCrop}
+                onChange={(event) => {
+                  setSelectedCrop(event.target.value);
+                  setSelectedMarket("");
+                }}
+                disabled={availableCrops.length === 0}
+                className="block w-full min-w-40 mt-2 rounded-xl p-3 bg-[#20331A] border border-lime-400/20 text-white"
+              >
+                {availableCrops.length === 0 ? (
+                  <option value="">{t("No crops available")}</option>
+                ) : (
+                  availableCrops.map((crop) => (
+                    <option key={crop} value={crop}>
+                      {t(crop)}
+                    </option>
+                  ))
+                )}
+              </select>
+            </label>
+            <label className="text-sm text-[#A7B99B]">
+              {t("Market")}
+              <select
+                value={effectiveMarket}
+                onChange={(event) => setSelectedMarket(event.target.value)}
+                disabled={marketOptions.length === 0}
+                className="block w-full min-w-40 mt-2 rounded-xl p-3 bg-[#20331A] border border-lime-400/20 text-white"
+              >
+                {marketOptions.length === 0 ? (
+                  <option value="">{t("No markets available")}</option>
+                ) : (
+                  marketOptions.map((market) => (
+                    <option key={market} value={market}>
+                      {market}
+                    </option>
+                  ))
+                )}
+              </select>
+            </label>
+          </div>
+        </div>
 
-            {marketAlerts.length === 0 ? (
-              <p className="text-[#A7B99B] mt-5">
-                No market has a recorded move of at least{" "}
-                {SIGNIFICANT_MOVE_PERCENT}% between its latest two available
-                reports, or there are too few records to compare.
-              </p>
-            ) : (
-              <div className="overflow-x-auto mt-5">
-                <table className="w-full text-sm text-left">
-                  <thead className="bg-black/20">
-                    <tr>
-                      {[
-                        "Market",
-                        "Previous report",
-                        "Latest report",
-                        "Recorded change",
-                        "Source",
-                      ].map((heading) => (
+        {historyError && (
+          <p role="alert" className="text-amber-300 text-sm mt-4">
+            {t("Saved prices could not be loaded: {error}", {
+              error: t(historyError),
+            })}
+          </p>
+        )}
+        {selectedTrend && (
+          <p className="mt-5 rounded-xl bg-black/20 p-4 text-sm">
+            {selectedTrend.changePercent > 0 ? (
+              <ArrowUp className="inline text-lime-300 mr-1" size={16} />
+            ) : selectedTrend.changePercent < 0 ? (
+              <ArrowDown className="inline text-red-300 mr-1" size={16} />
+            ) : null}
+            {t(
+              "The price in {market} {movement} from {previousPrice} on {previousDate} to {latestPrice} on {latestDate}.",
+              {
+                market: effectiveMarket,
+                movement:
+                  selectedTrend.changePercent > 0
+                    ? t("went up")
+                    : selectedTrend.changePercent < 0
+                    ? t("went down")
+                    : t("stayed the same"),
+                previousPrice: formatPrice(selectedTrend.previous.price),
+                previousDate: formatDate(selectedTrend.previous.date),
+                latestPrice: formatPrice(selectedTrend.latest.price),
+                latestDate: formatDate(selectedTrend.latest.date),
+              }
+            )}
+          </p>
+        )}
+        {recentSelectedHistory.length === 0 ? (
+          <p className="text-[#A7B99B] mt-5">
+            {t("No saved earlier prices are available for this crop and market.")}
+          </p>
+        ) : (
+          <div className="overflow-x-auto mt-5">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-black/20">
+                <tr>
+                  {["Report date", "Average price per quintal", "Source"].map(
+                    (heading) => (
+                      <th
+                        key={heading}
+                        className="p-3 text-[#D9F99D] whitespace-nowrap"
+                      >
+                        {t(heading)}
+                      </th>
+                    )
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {recentSelectedHistory.map((observation) => (
+                  <tr
+                    key={`${observation.market}-${observation.date}`}
+                    className="border-b border-white/10"
+                  >
+                    <td className="p-3">{formatDate(observation.date)}</td>
+                    <td className="p-3 text-lime-300">
+                      {formatPrice(observation.price)}
+                    </td>
+                    <td className="p-3">
+                      {observation.sources.join(", ") || t("Not recorded")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </GlassCard>
+
+      <GlassCard>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-semibold">{t("See Future Crop Prices")}</h2>
+            <p className="text-sm text-[#A7B99B] mt-2">
+              {t("Estimated prices for {crop} in {market}.", {
+                crop: selectedCrop ? t(selectedCrop) : t("the selected crop"),
+                market: effectiveMarket || t("the selected market"),
+              })}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {[1, 3, 7].map((days) => (
+              <button
+                key={days}
+                type="button"
+                aria-pressed={horizon === days}
+                onClick={() => setHorizon(days)}
+                className={`rounded-lg px-3 py-2 text-sm ${
+                  horizon === days
+                    ? "bg-lime-400 text-black font-semibold"
+                    : "bg-black/20 border border-white/10"
+                }`}
+              >
+                {days} {t(days === 1 ? "day" : "days")}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="text-xs text-[#A7B99B] mt-3">
+          {t("These are estimates, not guaranteed prices.")}
+        </p>
+
+        {forecastIsLoading ? (
+          <p role="status" className="text-[#A7B99B] mt-5">
+            {t("Checking available price estimates...")}
+          </p>
+        ) : forecastResult ? (
+          <div className="overflow-x-auto mt-5">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-black/20">
+                <tr>
+                  <th className="p-3 text-[#D9F99D]">{t("Expected date")}</th>
+                  <th className="p-3 text-[#D9F99D]">
+                    {t("Estimated price per quintal")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {forecastResult.predictions.map((prediction) => (
+                  <tr
+                    key={prediction.date}
+                    className="border-b border-white/10"
+                  >
+                    <td className="p-3">{formatDate(prediction.date)}</td>
+                    <td className="p-3 text-violet-300">
+                      {formatPrice(prediction.predicted_price)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : notEnoughForecastHistory ? (
+          <p className="text-[#A7B99B] mt-5">
+            {t("Not enough information to estimate a price for this crop and market.")}
+          </p>
+        ) : forecastError ? (
+          <p role="alert" className="text-amber-300 text-sm mt-5">
+            {t("Estimated prices are unavailable right now.")}
+          </p>
+        ) : (
+          <p className="text-[#A7B99B] mt-5">
+            {t("Select a crop and market with available records to see an estimate.")}
+          </p>
+        )}
+      </GlassCard>
+
+      <GlassCard>
+        <h2 className="text-xl font-semibold">{t("Find the Best Market")}</h2>
+        <p className="text-sm text-[#A7B99B] mt-2">
+          {t("Compare actual prices for {crop} from the same report date.", {
+            crop: selectedCrop ? t(selectedCrop) : t("the selected crop"),
+          })}
+        </p>
+        {liveError && (
+          <p className="text-amber-300 text-sm mt-3">
+            {t("The latest price feed could not be loaded. Saved reports are shown when available.")}
+          </p>
+        )}
+        {!topPrice || !lowestPrice ? (
+          <p className="text-[#A7B99B] mt-5">
+            {t("Not enough information to compare prices from the same report date.")}
+          </p>
+        ) : (
+          <>
+            <p className="text-sm text-[#A7B99B] mt-4">
+              {t("Report date: {date} · {status}", {
+                date: formatDate(comparisonDate),
+                status:
+                  comparisonStatus === "Current"
+                    ? t("recent market report")
+                    : t("saved market report"),
+              })}
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+              <div className="rounded-xl border border-lime-400/20 bg-lime-400/5 p-4">
+                <h3 className="font-semibold text-lime-200">
+                  {t("Market with the Highest Price")}
+                </h3>
+                <p className="mt-2">
+                  {tiedTopMarkets.map((snapshot) => snapshot.market).join(", ")}
+                </p>
+                <p className="text-lime-300 mt-1">
+                  {formatPrice(topPrice.price)} {t("per quintal")}
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-black/20 p-4">
+                <h3 className="font-semibold">{t("Market with the Lowest Price")}</h3>
+                <p className="mt-2">
+                  {tiedLowestMarkets
+                    .map((snapshot) => snapshot.market)
+                    .join(", ")}
+                </p>
+                <p className="text-[#A7B99B] mt-1">
+                  {formatPrice(lowestPrice.price)} {t("per quintal")}
+                </p>
+              </div>
+            </div>
+            <div className="overflow-x-auto mt-4">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-black/20">
+                  <tr>
+                    {["Market", "Reported price per quintal", "Source"].map(
+                      (heading) => (
                         <th
                           key={heading}
                           className="p-3 text-[#D9F99D] whitespace-nowrap"
                         >
-                          {heading}
+                          {t(heading)}
                         </th>
-                      ))}
+                      )
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {comparisonPrices.map((snapshot) => (
+                    <tr
+                      key={snapshot.market}
+                      className="border-b border-white/10"
+                    >
+                      <td className="p-3">{snapshot.market}</td>
+                      <td className="p-3">{formatPrice(snapshot.price)}</td>
+                      <td className="p-3">
+                        {snapshot.sources.join(", ") || t("Not recorded")}
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {marketAlerts.map((alert) => {
-                      const increased = alert.changePercent > 0;
-                      const Icon = increased ? ArrowUp : ArrowDown;
-                      return (
-                        <tr
-                          key={`${alert.market}-${alert.latest.date}`}
-                          className="border-b border-white/10"
-                        >
-                          <td className="p-3">{alert.market}</td>
-                          <td className="p-3">
-                            {formatPrice(alert.previous.price)} ·{" "}
-                            {formatDate(alert.previous.date)}
-                          </td>
-                          <td className="p-3">
-                            {formatPrice(alert.latest.price)} ·{" "}
-                            {formatDate(alert.latest.date)}
-                          </td>
-                          <td
-                            className={`p-3 ${
-                              increased ? "text-lime-300" : "text-red-300"
-                            }`}
-                          >
-                            <span className="inline-flex items-center gap-1">
-                              <Icon size={16} />
-                              {increased ? "+" : ""}
-                              {alert.changePercent.toFixed(2)}%
-                            </span>
-                          </td>
-                          <td className="p-3">
-                            {alert.latest.sources.join(", ") ||
-                              "Source not recorded"}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </GlassCard>
-
-          <GlassCard>
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
-              <div>
-                <h2 className="text-xl font-semibold">
-                  Recorded price trend · {effectiveMarket}
-                </h2>
-                <p className="text-sm text-[#A7B99B] mt-2">
-                  Historical database observations and model estimates are
-                  plotted separately.
-                </p>
-              </div>
-              {forecastResult && (
-                <span className="text-xs text-violet-300">
-                  Predicted values · {forecastResult.model}
-                </span>
-              )}
-            </div>
-
-            {chartData.length === 0 ? (
-              <p className="text-[#A7B99B]">
-                No price observations are available to chart for this market.
-              </p>
-            ) : (
-              <ResponsiveContainer width="100%" height={320}>
-                <LineChart data={chartData}>
-                  <CartesianGrid stroke="#405436" strokeDasharray="3 3" />
-                  <XAxis
-                    dataKey="date"
-                    stroke="#A7B99B"
-                    tick={{ fontSize: 11 }}
-                    tickFormatter={(value: string) => value.slice(5)}
-                  />
-                  <YAxis
-                    stroke="#A7B99B"
-                    domain={["auto", "auto"]}
-                    tickFormatter={(value: number) => `₹${value}`}
-                  />
-                  <Tooltip
-                    labelFormatter={(value) => formatDate(String(value))}
-                    formatter={(value, name) => [
-                      typeof value === "number"
-                        ? `${formatPrice(value)}/quintal`
-                        : "No record",
-                      name,
-                    ]}
-                    contentStyle={{
-                      background: "#20331A",
-                      border: "1px solid #405436",
-                      borderRadius: "12px",
-                      color: "#F5F7EF",
-                    }}
-                  />
-                  <Legend />
-                  <Line
-                    type="monotone"
-                    dataKey="historical"
-                    name="Historical recorded price"
-                    stroke="#A3E635"
-                    strokeWidth={2}
-                    dot={false}
-                    connectNulls={false}
-                  />
-                  {forecastResult && (
-                    <Line
-                      type="monotone"
-                      dataKey="predicted"
-                      name="Predicted ML estimate"
-                      stroke="#C084FC"
-                      strokeWidth={2}
-                      strokeDasharray="5 4"
-                      connectNulls={false}
-                    />
-                  )}
-                </LineChart>
-              </ResponsiveContainer>
-            )}
-          </GlassCard>
-
-          <GlassCard>
-            <h2 className="text-xl font-semibold">Data transparency</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 text-sm">
-              <p>
-                <span className="text-[#A7B99B]">Historical source: </span>
-                SQLite <code>mandi_prices</code> via Flask{" "}
-                <code>/api/history</code>
-              </p>
-              <p>
-                <span className="text-[#A7B99B]">Recorded providers: </span>
-                {dataSources.join(", ") || "Not recorded in source rows"}
-              </p>
-              <p>
-                <span className="text-[#A7B99B]">Live feed: </span>
-                {liveData
-                  ? `data.gov.in checked${liveRefreshDate ? ` at ${liveRefreshDate}` : ""}; only backend-marked fresh records are labeled current`
-                  : "Unavailable; no historical record is relabeled as current"}
-              </p>
-              <p>
-                <span className="text-[#A7B99B]">Forecast source: </span>
-                {forecastResult
-                  ? `${forecastResult.model} · predicted`
-                  : "No valid prediction returned"}
-              </p>
+                  ))}
+                </tbody>
+              </table>
             </div>
             <p className="text-xs text-[#A7B99B] mt-4">
-              Prices are averaged across valid variety/grade records for each
-              crop, market, and reporting date. Best-market suggestions use
-              the latest shared report date with at least two market prices;
-              individual latest records are listed separately. Price
-              differences do not include transport costs or prove demand. No
-              forecast is shown unless the backend returns a valid model
-              response.
+              {t("The highest reported price does not mean the highest profit. Transport and other costs may differ.")}
             </p>
-          </GlassCard>
-        </>
-      )}
+          </>
+        )}
+      </GlassCard>
+
+      <GlassCard>
+        <div className="flex items-center gap-3">
+          <AlertTriangle size={22} className="text-amber-300" />
+          <h2 className="text-xl font-semibold">{t("Market Price Alerts")}</h2>
+        </div>
+        <p className="text-sm text-[#A7B99B] mt-2">
+          {t("These alerts show large changes between the last two saved reports. They are not live alerts.")}
+        </p>
+        {historyError && historyRecords.length === 0 ? (
+          <p role="alert" className="text-amber-300 mt-5">
+            {t("Price alerts could not be loaded.")}
+          </p>
+        ) : marketAlerts.length === 0 ? (
+          <p className="text-[#A7B99B] mt-5">
+            {t("No large price changes were found in the saved reports.")}
+          </p>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {marketAlerts.map((alert) => {
+              const increased = alert.changePercent > 0;
+              const Icon = increased ? ArrowUp : ArrowDown;
+              return (
+                <div
+                  key={`${alert.market}-${alert.latest.date}`}
+                  className="rounded-xl border border-white/10 bg-black/20 p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-semibold">{alert.market}</h3>
+                    <span
+                      className={`inline-flex items-center gap-1 ${
+                        increased ? "text-lime-300" : "text-red-300"
+                      }`}
+                    >
+                      <Icon size={16} />
+                      {t(increased ? "Up" : "Down")}{" "}
+                      {Math.abs(alert.changePercent).toFixed(2)}%
+                    </span>
+                  </div>
+                  <p className="text-sm mt-2">
+                    {t("{previousPrice} on {previousDate} to {latestPrice} on {latestDate}.", {
+                      previousPrice: formatPrice(alert.previous.price),
+                      previousDate: formatDate(alert.previous.date),
+                      latestPrice: formatPrice(alert.latest.price),
+                      latestDate: formatDate(alert.latest.date),
+                    })}
+                  </p>
+                  <p className="text-xs text-[#A7B99B] mt-2">
+                    {t("Source: {source}", {
+                      source:
+                        alert.latest.sources.join(", ") || t("Not recorded"),
+                    })}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </GlassCard>
     </main>
   );
 }

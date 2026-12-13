@@ -1,75 +1,148 @@
-# React + TypeScript + Vite
+# 🌾 Krishi Vigyan
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+### Agricultural Supply-Demand Mismatch and Price Volatility Prediction Engine
 
-Currently, two official plugins are available:
+**Hackathon:** HACKIGNITE 1.0
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## 📌 Project Description
 
-## React Compiler
+Krishi Vigyan is an agricultural market intelligence and decision-support platform designed to help farmers understand mandi price movements, analyze historical market trends, and make informed decisions about selling and transporting agricultural produce.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+The platform combines historical mandi data, data analytics, and machine learning-based price forecasting to provide useful market insights.
 
-## Expanding the ESLint configuration
+## ❗ Problem Statement
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+Farmers often face difficulties in identifying suitable markets and deciding when and where to sell their agricultural produce.
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+Differences in market arrivals, supply-demand conditions, and price fluctuations can lead to uncertainty and financial losses.
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+Limited access to understandable market information makes it difficult for farmers to make informed selling decisions.
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## 💡 Proposed Solution
 
+Krishi Vigyan aims to address these challenges through a unified agricultural market intelligence platform.
+
+The proposed solution includes:
+
+- Agricultural mandi price monitoring.
+- Historical market price analysis.
+- Machine learning-based price forecasting.
+- Market comparison and intelligence.
+- Agricultural supply-demand mismatch simulation.
+- Crop transportation decision support.
+- Farmer decision assistance.
+
+## 🚀 Key Features
+
+1. **Home Dashboard** – Overview of agricultural market information.
+2. **Future Prices** – Analyze and forecast future crop prices.
+3. **Market Prices** – Explore agricultural market prices and supply-demand scenarios.
+4. **Market Simulator** – Examine possible market conditions.
+5. **Crop Data** – Access historical agricultural market records.
+6. **Crop Transport** – Support crop movement decisions.
+7. **Farmer Decision Assistant** – Provide market-related insights.
+8. **Prediction Accuracy** – Evaluate forecasting performance.
+
+*Feature availability and data coverage depend on the current implementation and connected data sources.*
+
+## 🛠️ Technologies Used
+
+### Frontend
+- React
+- TypeScript
+- Vite
+- HTML
+- CSS
+
+### Backend
+- Python
+- Flask
+- REST APIs
+
+### Machine Learning and Data Processing
+- Scikit-learn
+- Random Forest
+- Pandas
+- NumPy
+
+### Database
+- SQLite
+
+## 🏗️ Project Structure
+
+```text
+krishi-vigyan/
+│
+├── backend/
+│   ├── app.py
+│   ├── data/
+│   ├── models/
+│   ├── services/
+│   ├── tests/
+│   └── requirements.txt
+│
+├── datasets/
+│
+├── frontend/
+│   ├── src/
+│   ├── public/
+│   └── package.json
+│
+├── .gitignore
+└── README.md
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+## ⚙️ Installation and Setup
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+### Prerequisites
+- Python
+- Node.js and npm
+- Git
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### 1. Clone the Repository
 
+```bash
+git clone https://github.com/vishwamantri07/krishi-vigyan.git
+cd krishi-vigyan
 ```
+
+### 2. Backend Setup
+
+```powershell
+cd backend
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python app.py
+```
+
+### 3. Frontend Setup
+
+Open a second terminal:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open the local URL provided by Vite in your browser.
+
+## 🔗 Project Links
+
+**GitHub Repository:**  
+https://github.com/vishwamantri07/krishi-vigyan
+
+**Working Prototype:**  
+Local development prototype. Deployment link to be added.
+
+**Presentation:**  
+To be included with the hackathon submission.
+
+## 🎯 Project Objective
+
+To improve agricultural market transparency and support farmers in making informed decisions through historical market data, price forecasting, and market intelligence.
+
+## 📄 Hackathon
+
+Developed as a project submission for **HACKIGNITE 1.0**.

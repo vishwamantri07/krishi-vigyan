@@ -5,6 +5,8 @@ import DigitalTwin from "./pages/DigitalTwin";
 import CropTransport from "./pages/CropTransport";
 import FarmerAdvisor from "./pages/FarmerAdvisor";
 import TruckPool from "./pages/TruckPool";
+import AIFarmerAssistant from "./pages/AIFarmerAssistant";
+import FarmerLogin from "./pages/FarmerLogin";
 import {
   BrowserRouter,
   Routes,
@@ -14,13 +16,17 @@ import {
 import Navbar from "./components/layout/Navbar";
 import GlassCard from "./components/common/GlassCard";
 import Dashboard from "./pages/Dashboard";
+import { useLanguage } from "./i18n/useLanguage";
+import type { TranslationKey } from "./i18n/translations";
 
-function ComingSoon({ title }: { title: string }) {
+function ComingSoon({ title }: { title: TranslationKey }) {
+  const { t } = useLanguage();
+
   return (
     <GlassCard>
-      <h1 className="text-3xl font-bold">{title}</h1>
+      <h1 className="text-3xl font-bold">{t(title)}</h1>
       <p className="text-[#A7B99B] mt-4">
-        This module is currently under development.
+        {t("This module is currently under development.")}
       </p>
     </GlassCard>
   );
@@ -73,7 +79,12 @@ export default function App() {
 
           <Route
             path="/performance"
-            element={<ComingSoon title="Prediction Accuracy" />}
+            element={<AIFarmerAssistant />}
+          />
+
+          <Route
+            path="/login"
+            element={<FarmerLogin />}
           />
 
           <Route
